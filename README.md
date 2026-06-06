@@ -2,10 +2,7 @@
 
 # 자동화 레벨 어드바이저 · Automation Level Advisor
 
-🇰🇷 **한국어** &nbsp;|&nbsp; 🇬🇧 **[English ↓](#english-version)** &nbsp;|&nbsp; 🌐 **[온라인 데모 / Live demos](https://minwoopark2026.github.io/automation-level-advisor/)**
-
-> 🇰🇷 한국어 전문이 먼저 나오고, 이어서 🇬🇧 English 전문이 이어집니다.
-> Korean version first; the full English version follows below.
+🇰🇷 **한국어** &nbsp;·&nbsp; 🇬🇧 **[English](#english-version)** &nbsp;·&nbsp; 📄 **[예시](#demos-kr)**
 
 ---
 
@@ -138,20 +135,21 @@ cp -R automation-level-advisor ~/.codex/skills/
 
 ---
 
-## 직접 살펴보기
+<a id="demos-kr"></a>
 
-`demo-output/` 폴더에는 네 가지 레벨 각각에 대한 Markdown·HTML 예시 리포트가
-있습니다. 아래 **온라인** 링크를 누르면 브라우저에서 바로 볼 수 있고, 저장소를
+## 예시
+
+`demo-output/` 폴더에 네 가지 레벨 각각의 예시 리포트가 Markdown·HTML로 들어
+있습니다. 아래 **예시 이름을 누르면** 브라우저에서 바로 열리고, 저장소를
 내려받았다면 `demo-output/`의 `.html` 파일을 직접 열어도 됩니다.
-(전체 데모: <https://minwoopark2026.github.io/automation-level-advisor/>)
 
-| 예시 | 레벨 | 언어 | 온라인 |
-| --- | --- | --- | --- |
-| 인보이스 항목 → 회계 시트 | **완전 자동화** | 한국어 | [▶ 보기](https://minwoopark2026.github.io/automation-level-advisor/demo-output/invoice-extraction.html) |
-| 매물·딜 모니터링과 선별 알림 | **휴먼 온 더 루프** | 한국어 | [▶ 보기](https://minwoopark2026.github.io/automation-level-advisor/demo-output/deal-monitoring.html) |
-| 인바운드 지원 티켓 자동 분류·라우팅 | **휴먼 온 더 루프** | 영어 | [▶ 보기](https://minwoopark2026.github.io/automation-level-advisor/demo-output/support-ticket-triage.html) |
-| 연구 논문 → 한눈에 보는 HTML 요약 | **휴먼 인 더 루프** | 한국어 | [▶ 보기](https://minwoopark2026.github.io/automation-level-advisor/demo-output/paper-to-html-summary.html) |
-| 새로운 학제 간 프레임워크 개척 | **인터랙티브 / 증강** | 한국어 | [▶ 보기](https://minwoopark2026.github.io/automation-level-advisor/demo-output/interdisciplinary-framework.html) |
+| 예시 | 레벨 | 언어 |
+| --- | --- | --- |
+| [인보이스 항목 → 회계 시트](https://minwoopark2026.github.io/automation-level-advisor/demo-output/invoice-extraction.html) | **완전 자동화** | 한국어 |
+| [매물·딜 모니터링과 선별 알림](https://minwoopark2026.github.io/automation-level-advisor/demo-output/deal-monitoring.html) | **휴먼 온 더 루프** | 한국어 |
+| [인바운드 지원 티켓 자동 분류·라우팅](https://minwoopark2026.github.io/automation-level-advisor/demo-output/support-ticket-triage.html) | **휴먼 온 더 루프** | 영어 |
+| [연구 논문 → 한눈에 보는 HTML 요약](https://minwoopark2026.github.io/automation-level-advisor/demo-output/paper-to-html-summary.html) | **휴먼 인 더 루프** | 한국어 |
+| [새로운 학제 간 프레임워크 개척](https://minwoopark2026.github.io/automation-level-advisor/demo-output/interdisciplinary-framework.html) | **인터랙티브 / 증강** | 한국어 |
 
 ---
 
@@ -177,7 +175,7 @@ cp -R automation-level-advisor ~/.codex/skills/
 
 # English
 
-🇰🇷 **[한국어 ↑](#top)** &nbsp;|&nbsp; 🇬🇧 **English** &nbsp;|&nbsp; 🌐 **[Live demos](https://minwoopark2026.github.io/automation-level-advisor/)**
+🇰🇷 **[한국어](#top)** &nbsp;·&nbsp; 🇬🇧 **English** &nbsp;·&nbsp; 📄 **[Demos](#demos-en)**
 
 A Claude Code and OpenAI Codex-compatible Skill that acts as your
 **AI-automation consultant**. You describe a task in plain language; the skill
@@ -307,20 +305,21 @@ starter prompts, risks to watch, and sources.
 
 ---
 
-## See it in action
+<a id="demos-en"></a>
+
+## Demos
 
 The `demo-output/` folder has example reports in Markdown and HTML for all four
-levels. Click a **Live** link to open one in your browser, or open the `.html`
-files in `demo-output/` directly if you have cloned the repo.
-(All demos: <https://minwoopark2026.github.io/automation-level-advisor/>)
+levels. **Click an example name** to open it in your browser, or open the
+`.html` files in `demo-output/` directly if you have cloned the repo.
 
-| Example | Level | Language | Live |
-| --- | --- | --- | --- |
-| Invoice fields -> accounting sheet | **FULL AUTOMATION** | Korean | [▶ View](https://minwoopark2026.github.io/automation-level-advisor/demo-output/invoice-extraction.html) |
-| Deal and listing monitoring with curated alerts | **HUMAN-ON-THE-LOOP** | Korean | [▶ View](https://minwoopark2026.github.io/automation-level-advisor/demo-output/deal-monitoring.html) |
-| Auto-triage and route inbound support tickets | **HUMAN-ON-THE-LOOP** | English | [▶ View](https://minwoopark2026.github.io/automation-level-advisor/demo-output/support-ticket-triage.html) |
-| Research papers -> easy-to-scan HTML summaries | **HUMAN-IN-THE-LOOP** | Korean | [▶ View](https://minwoopark2026.github.io/automation-level-advisor/demo-output/paper-to-html-summary.html) |
-| Pioneering a novel interdisciplinary framework | **INTERACTIVE / AUGMENTATION** | Korean | [▶ View](https://minwoopark2026.github.io/automation-level-advisor/demo-output/interdisciplinary-framework.html) |
+| Example | Level | Language |
+| --- | --- | --- |
+| [Invoice fields -> accounting sheet](https://minwoopark2026.github.io/automation-level-advisor/demo-output/invoice-extraction.html) | **FULL AUTOMATION** | Korean |
+| [Deal and listing monitoring with curated alerts](https://minwoopark2026.github.io/automation-level-advisor/demo-output/deal-monitoring.html) | **HUMAN-ON-THE-LOOP** | Korean |
+| [Auto-triage and route inbound support tickets](https://minwoopark2026.github.io/automation-level-advisor/demo-output/support-ticket-triage.html) | **HUMAN-ON-THE-LOOP** | English |
+| [Research papers -> easy-to-scan HTML summaries](https://minwoopark2026.github.io/automation-level-advisor/demo-output/paper-to-html-summary.html) | **HUMAN-IN-THE-LOOP** | Korean |
+| [Pioneering a novel interdisciplinary framework](https://minwoopark2026.github.io/automation-level-advisor/demo-output/interdisciplinary-framework.html) | **INTERACTIVE / AUGMENTATION** | Korean |
 
 ---
 
