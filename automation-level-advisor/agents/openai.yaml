@@ -1,0 +1,7 @@
+interface:
+  display_name: "AI Automation Level Advisor"
+  short_description: "Choose the right human oversight level"
+  default_prompt: "Use $automation-level-advisor to decide how much human oversight my AI automation task needs."
+
+policy:
+  allow_implicit_invocation: true

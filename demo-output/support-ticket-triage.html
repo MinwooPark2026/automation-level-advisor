@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en" data-author-note="set data-bucket on <body> to drive all theming">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automation Level Report — Auto-triage &amp; route inbound support tickets</title>
+<style>
+  /* ---------- Solarized Light design tokens ---------- */
+  :root{
+    --bg:#eee8d5; --card:#fdf6e3; --ink:#586e75; --muted:#93a1a1;
+    --line:#e3dcc4; --soft:#efe8d3; --chip:#e9e1c9; --link:#268bd2; --red:#dc322f;
+    --radius:14px; --shadow:0 1px 2px rgba(88,110,117,.10),0 10px 28px rgba(88,110,117,.12);
+    --c-full:#859900; --c-onloop:#2aa198; --c-inloop:#b58900; --c-interactive:#6c71c4;
+    --accent:#2aa198; --accent-soft:#dcebe6; --accent-ink:#1f6f6a;
+  }
+  body[data-bucket="full"]{ --accent:#859900; --accent-soft:#e9ecd2; --accent-ink:#5c6b00; }
+  body[data-bucket="onloop"]{ --accent:#2aa198; --accent-soft:#dcebe6; --accent-ink:#1f6f6a; }
+  body[data-bucket="inloop"]{ --accent:#b58900; --accent-soft:#f1e6c8; --accent-ink:#7d5e00; }
+  body[data-bucket="interactive"]{ --accent:#6c71c4; --accent-soft:#e6e4f2; --accent-ink:#4b4f9a; }
+
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Apple SD Gothic Neo","Malgun Gothic",Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:920px; margin:0 auto; padding:24px 20px 80px}
+  a{color:var(--link)} a:focus-visible,details:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+  h1,h2,h3{line-height:1.25; margin:0; color:var(--ink)}
+  section{margin-top:28px}
+  .sec-h{display:flex; align-items:center; gap:10px; margin-bottom:12px}
+  .sec-h h2{font-size:1.25rem}
+  .sec-h .num{
+    flex:0 0 auto; width:28px; height:28px; border-radius:8px; background:var(--chip);
+    color:var(--ink); border:1px solid var(--line); display:grid; place-items:center; font-weight:700; font-size:.85rem;
+  }
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px 20px}
+  .muted{color:var(--muted)} .small{font-size:.86rem}
+  .pill{display:inline-block; padding:2px 10px; border-radius:999px; font-size:.78rem; font-weight:600; border:1px solid var(--line); background:var(--soft); color:var(--muted)}
+
+  /* ---------- Hero / verdict ---------- */
+  .hero{
+    background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 46%, #002b36),color-mix(in srgb,var(--accent) 22%, #002b36));
+    color:#fdf6e3; border-radius:18px; padding:26px 24px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+  }
+  .hero::after{content:""; position:absolute; inset:-40% -10% auto auto; width:280px; height:280px;
+    background:radial-gradient(circle, rgba(253,246,227,.16), transparent 60%); pointer-events:none}
+  .hero .eyebrow{font-size:.8rem; letter-spacing:.08em; text-transform:uppercase; opacity:.92}
+  .hero h1{font-size:1.6rem; margin:6px 0 4px; color:#fdf6e3}
+  .hero .meta{opacity:.92; font-size:.92rem}
+  .verdict-badge{
+    display:inline-flex; align-items:center; gap:10px; margin-top:16px;
+    background:rgba(253,246,227,.18); border:1px solid rgba(253,246,227,.4);
+    padding:8px 14px; border-radius:999px; font-weight:700;
+  }
+  .verdict-badge .dot{width:12px; height:12px; border-radius:50%; background:#fdf6e3; box-shadow:0 0 0 4px rgba(253,246,227,.25)}
+  .verdict-sentence{margin-top:14px; font-size:1.02rem; max-width:62ch}
+
+  /* ---------- Loop-spectrum diagram ---------- */
+  .spectrum{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; align-items:stretch}
+  .node{
+    position:relative; text-align:center; padding:14px 10px 16px; border-radius:12px;
+    border:2px solid var(--line); background:var(--card); color:var(--muted); text-decoration:none; display:block;
+  }
+  .node .ic{display:block; margin:0 auto 8px}
+  .node .lbl{font-weight:700; font-size:.82rem; color:var(--ink); line-height:1.2}
+  .node .sub{display:block; font-size:.72rem; margin-top:4px}
+  .node[data-active="true"]{
+    border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); transform:translateY(-2px);
+    box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 28%, transparent);
+  }
+  .node[data-active="true"] .lbl{color:var(--accent-ink)}
+  .node[data-active="true"]::before{
+    content:"YOU ARE HERE"; position:absolute; top:-11px; left:50%; transform:translateX(-50%);
+    background:var(--accent); color:#fdf6e3; font-size:.6rem; font-weight:800; letter-spacing:.06em;
+    padding:2px 8px; border-radius:999px; white-space:nowrap;
+  }
+  .spectrum-rail{display:flex; align-items:center; justify-content:space-between; margin:6px 4px 20px; color:var(--muted); font-size:.74rem}
+  .arrowline{display:grid; grid-template-columns:repeat(4,1fr); margin-top:8px}
+  .arrowline span{text-align:center; color:var(--muted); font-size:.72rem}
+
+  /* ---------- Two-axis map (verifiability x reachability) ---------- */
+  .axis-map svg{width:100%; height:auto; display:block}
+  .axis-legend{display:flex; flex-wrap:wrap; gap:8px 16px; font-size:.82rem; margin-top:12px}
+  .axis-legend .it{display:inline-flex; align-items:center; gap:7px}
+  .axis-legend .mk{width:18px; height:18px; border-radius:50%; display:grid; place-items:center; color:#fdf6e3; font-size:.62rem; font-weight:800; flex:0 0 auto}
+
+  /* ---------- Callouts ---------- */
+  .callout{border-left:5px solid var(--accent); background:var(--accent-soft); border-radius:10px; padding:14px 16px}
+  .callout h3{font-size:1rem; margin-bottom:4px; color:var(--ink)}
+  .callout.plain{border-left-color:var(--accent)}
+
+  /* ---------- Factor scorecard ---------- */
+  table.score{width:100%; border-collapse:collapse; font-size:.92rem}
+  table.score th,table.score td{text-align:left; padding:10px 10px; border-bottom:1px solid var(--line); vertical-align:top}
+  table.score th{font-size:.74rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted)}
+  table.score tr:last-child td{border-bottom:0}
+  tr.key-row td{background:var(--accent-soft)}
+  .push{display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:.82rem; white-space:nowrap}
+  .push .chip{width:10px; height:10px; border-radius:50%}
+  .push.toHuman{color:#a85410} .push.toHuman .chip{background:#cb4b16}
+  .push.toAuto{color:#5c6b00} .push.toAuto .chip{background:var(--c-full)}
+  .push.neutral{color:var(--muted)} .push.neutral .chip{background:#93a1a1}
+  .push.floor{color:var(--red)} .push.floor .chip{background:var(--red)}
+
+  /* ---------- Stage breakdown ---------- */
+  .stages{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+  .stage{border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--card)}
+  .stage .step{font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em}
+  .stage .name{font-weight:700; margin:2px 0 8px}
+  .lvl{display:inline-block; font-size:.72rem; font-weight:700; padding:3px 9px; border-radius:999px; color:#fdf6e3}
+  .lvl.full{background:#6b7d00} .lvl.onloop{background:#1f8079}
+  .lvl.inloop{background:#946d00} .lvl.interactive{background:#595ea8}
+  .split-note{margin-top:10px; font-size:.86rem}
+
+  /* ---------- Checklist ---------- */
+  ul.check{list-style:none; padding:0; margin:0}
+  ul.check li{position:relative; padding:8px 8px 8px 34px; border-bottom:1px dashed var(--line)}
+  ul.check li:last-child{border-bottom:0}
+  ul.check li::before{content:"☐"; position:absolute; left:8px; top:7px; color:var(--accent); font-size:1.1rem}
+
+  /* ---------- Graduation ladder ---------- */
+  .ladder{display:flex; flex-direction:column; gap:0}
+  .rung{display:grid; grid-template-columns:38px 1fr; gap:14px; align-items:start; padding:12px 0; position:relative}
+  .rung:not(:last-child)::after{content:""; position:absolute; left:18px; top:34px; bottom:-12px; width:2px; background:var(--line)}
+  .rung .step-n{width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-weight:800;
+    background:var(--chip); color:var(--ink); border:1px solid var(--line); z-index:1}
+  .rung .body h4{margin:2px 0 3px; font-size:.98rem}
+
+  /* ---------- Starter prompts ---------- */
+  pre.prompt{background:#002b36; color:#eee8d5; border-radius:12px; padding:14px 16px; overflow:auto; font-size:.84rem;
+    line-height:1.55; white-space:pre-wrap; word-break:break-word; border:1px solid #073642}
+  .prompt-label{font-weight:700; font-size:.84rem; margin:14px 0 6px}
+
+  /* ---------- Risks ---------- */
+  .risk-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .risk{border:1px solid var(--line); border-left:4px solid var(--red); border-radius:10px; padding:12px; background:var(--card)}
+  .risk h4{font-size:.92rem; margin:0 0 4px}
+
+  /* ---------- Evidence cards ---------- */
+  details.ev{border:1px solid var(--line); border-radius:12px; background:var(--card); margin-bottom:10px; overflow:hidden}
+  details.ev > summary{cursor:pointer; list-style:none; padding:13px 16px; font-weight:600; display:flex; align-items:center; gap:10px; color:var(--ink)}
+  details.ev > summary::-webkit-details-marker{display:none}
+  details.ev > summary::before{content:"▸"; color:var(--accent); transition:transform .15s}
+  details.ev[open] > summary::before{transform:rotate(90deg)}
+  details.ev > summary .key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.74rem; color:var(--ink);
+    background:var(--chip); padding:2px 7px; border-radius:6px}
+  details.ev .ev-body{padding:0 16px 14px; font-size:.9rem; color:var(--muted)}
+  details.ev .ev-body a{font-weight:600}
+
+  /* ---------- Footer ---------- */
+  footer{margin-top:42px; border-top:1px solid var(--line); padding-top:18px}
+  footer ol{margin:8px 0 0; padding-left:20px; font-size:.86rem}
+  footer li{margin-bottom:6px}
+  footer .src-title{color:var(--ink)} footer code{font-size:.78rem; color:var(--link)}
+
+  /* ---------- Responsive ---------- */
+  @media (max-width:680px){
+    .stages{grid-template-columns:1fr 1fr}
+    .risk-grid{grid-template-columns:1fr}
+    .hero h1{font-size:1.35rem}
+    .spectrum .node{padding:10px 4px}
+    .spectrum .lbl{font-size:.62rem}
+    .spectrum .sub{display:none}
+    .spectrum .ic{width:20px; height:20px}
+  }
+  @media print{
+    body{background:#fff} .card,.hero{box-shadow:none} details.ev{break-inside:avoid}
+    details.ev .ev-body{display:block !important}
+    details.ev > summary::before{display:none}
+    pre.prompt .copy-btn{display:none}
+  }
+
+  /* ---------- Click-to-copy prompts ---------- */
+  pre.prompt{position:relative; padding-top:34px}
+  pre.prompt .copy-btn{position:absolute; top:8px; right:8px; font-family:inherit; font-size:.72rem; font-weight:600; line-height:1;
+    cursor:pointer; color:#eee8d5; background:rgba(238,232,213,.12); border:1px solid rgba(238,232,213,.30); padding:4px 10px; border-radius:7px}
+  pre.prompt .copy-btn:hover{background:rgba(238,232,213,.22)}
+  pre.prompt .copy-btn.done{color:#002b36; background:#9bb300; border-color:#9bb300}
+</style>
+</head>
+
+<!-- data-bucket drives all theming. This task lands on HUMAN-ON-THE-LOOP -> "onloop". -->
+<body data-bucket="onloop">
+<main class="wrap">
+
+  <!-- ============ HEADER + VERDICT HERO ============ -->
+  <header class="hero">
+    <div class="eyebrow">AI Automation Level Advisor · Report</div>
+    <h1>Auto-triage &amp; route inbound support tickets</h1>
+    <div class="meta">Date: 2026-06-06</div>
+
+    <div class="verdict-badge"><span class="dot" aria-hidden="true"></span>
+      Verdict: HUMAN-ON-THE-LOOP (Supervise and intervene)
+    </div>
+    <p class="verdict-sentence">
+      The AI sorts, prioritizes, routes, and auto-closes the obvious-junk tickets on its own — while you
+      skim a daily audit log, spot-check a sample, and can reopen or re-route anything in seconds.
+    </p>
+  </header>
+
+  <!-- ============ LOOP-SPECTRUM DIAGRAM ============ -->
+  <section aria-labelledby="spec-h">
+    <div class="sec-h"><span class="num">1</span><h2 id="spec-h">Where this task lands on the loop spectrum</h2></div>
+    <div class="card">
+      <div class="spectrum-rail"><span>← More autonomous</span><span>More human involvement →</span></div>
+      <div class="spectrum" role="list">
+        <!-- Node 1: FULL AUTOMATION -->
+        <a class="node" role="listitem" href="#why" data-active="false">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 15a1.65 1.65 0 0 0-1.51-1H2a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 3.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 8 4.6h.09A1.65 1.65 0 0 0 9 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="lbl">FULL AUTOMATION</span>
+          <span class="sub">Human-out-of-the-loop</span>
+        </a>
+        <!-- Node 2: HUMAN-ON-THE-LOOP  (ACTIVE) -->
+        <a class="node" role="listitem" href="#why" data-active="true" aria-current="step">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="lbl">HUMAN-ON-THE-LOOP</span>
+          <span class="sub">Supervise &amp; intervene</span>
+        </a>
+        <!-- Node 3: HUMAN-IN-THE-LOOP -->
+        <a class="node" role="listitem" href="#why" data-active="false">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span class="lbl">HUMAN-IN-THE-LOOP</span>
+          <span class="sub">Approve each step</span>
+        </a>
+        <!-- Node 4: INTERACTIVE / AUGMENTATION -->
+        <a class="node" role="listitem" href="#why" data-active="false">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/><path d="M9 21h6"/></svg>
+          <span class="lbl">INTERACTIVE / AUGMENTATION</span>
+          <span class="sub">Human leads, AI assists</span>
+        </a>
+      </div>
+      <div class="arrowline">
+        <span>Runs unattended</span><span>Runs, you watch</span><span>You approve first</span><span>You drive</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TWO-AXIS MAP (verifiability x reachability) ============ -->
+  <section aria-labelledby="map-h">
+    <div class="sec-h"><span class="num">2</span><h2 id="map-h">The two axes — verifiability &times; reachability</h2></div>
+    <div class="card axis-map">
+      <p class="muted small" style="margin-top:0">
+        We judge with two <em>independent</em> questions: <strong>Verifiability</strong> (can you cheaply check the output? &rarr; x-axis)
+        and <strong>Reachability</strong> (can AI even generate it at all? &rarr; y-axis). Top-right is the automation zone.
+        Below, this task's <strong>four stages</strong> are plotted — they sit high (sorting text is squarely within reach) but at mid
+        verifiability (routing is only checkable after reading), so they land just left of "full automation".
+      </p>
+      <svg viewBox="0 0 440 340" role="img" aria-label="A 2-D map: verifiability on the x-axis, reachability on the y-axis. The four task stages sit in the top band at mid verifiability, between the automation zone and the review zone.">
+        <rect x="234" y="24" width="170" height="130" fill="#e9ecd2"/>
+        <rect x="64"  y="24" width="170" height="130" fill="#f1e6c8"/>
+        <rect x="234" y="154" width="170" height="130" fill="#e6e4f2"/>
+        <rect x="64"  y="154" width="170" height="130" fill="#ece1e6"/>
+        <text x="319" y="44" text-anchor="middle" font-size="11" fill="#5c6b00" font-weight="700">Automate</text>
+        <text x="149" y="44" text-anchor="middle" font-size="11" fill="#7d5e00">AI acts, human audits</text>
+        <text x="319" y="174" text-anchor="middle" font-size="11" fill="#4b4f9a">Human originates</text>
+        <text x="149" y="174" text-anchor="middle" font-size="11" fill="#93a1a1">Deeply human-led</text>
+        <line x1="234" y1="24" x2="234" y2="284" stroke="#ddd6c1" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="64" y1="154" x2="404" y2="154" stroke="#ddd6c1" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="64" y1="24" x2="64" y2="284" stroke="#93a1a1" stroke-width="1.5"/>
+        <line x1="64" y1="284" x2="404" y2="284" stroke="#93a1a1" stroke-width="1.5"/>
+        <text x="234" y="312" text-anchor="middle" font-size="12" fill="#657b83">Verifiability — easier to check &rarr;</text>
+        <text x="20" y="154" text-anchor="middle" font-size="12" fill="#657b83" transform="rotate(-90 20 154)">Reachability — AI can generate it &uarr;</text>
+        <circle cx="262" cy="62" r="22" fill="none" stroke="#586e75" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <text x="296" y="92" font-size="10" fill="#586e75">overall — on-the-loop cluster</text>
+        <g font-size="10" fill="#fdf6e3" font-weight="800" text-anchor="middle">
+          <circle cx="372" cy="34" r="9" fill="#6b7d00"/><text x="372" y="37">1</text>
+          <circle cx="261" cy="60" r="9" fill="#1f8079"/><text x="261" y="63">2</text>
+          <circle cx="248" cy="71" r="9" fill="#1f8079"/><text x="248" y="74">3</text>
+          <circle cx="278" cy="55" r="9" fill="#1f8079"/><text x="278" y="58">4</text>
+        </g>
+      </svg>
+      <div class="axis-legend">
+        <span class="it"><span class="mk" style="background:#6b7d00">1</span>Gather (ingest)</span>
+        <span class="it"><span class="mk" style="background:#1f8079">2</span>Classify</span>
+        <span class="it"><span class="mk" style="background:#1f8079">3</span>Decide (route/close)</span>
+        <span class="it"><span class="mk" style="background:#1f8079">4</span>Act (move/close)</span>
+      </div>
+      <p class="small" style="margin-bottom:0">
+        Plot each stage by its two-axis position; classify the whole task by its highest-stakes stage. Here every stage is
+        reachable, but read-to-check verifiability keeps it one notch back from full automation &mdash; <strong>HUMAN-ON-THE-LOOP</strong>.
+        <a href="https://arxiv.org/abs/1911.01547">chollet-measure</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ WHAT THIS MEANS (plain language) ============ -->
+  <section aria-labelledby="mean-h">
+    <div class="sec-h"><span class="num">3</span><h2 id="mean-h">What this means, in plain language</h2></div>
+    <div class="callout plain">
+      <h3>Let the AI sort the mail — but keep reading the daily log.</h3>
+      <p>
+        "On the loop" means the AI does the work and acts on its own (it tags, routes, and closes junk tickets),
+        while you watch over it like a pilot watching autopilot. Each morning you skim an audit log, you can reopen
+        or re-route anything with one click, and you stay the person in command. It's a step more cautious than full
+        automation because a wrongly-closed ticket could hide a real problem — and a step more relaxed than approving
+        every single routing by hand.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ TASK AS UNDERSTOOD ============ -->
+  <section aria-labelledby="task-h">
+    <div class="sec-h"><span class="num">4</span><h2 id="task-h">The task, as I understood it</h2></div>
+    <div class="card">
+      <p>
+        Tickets arrive all day from several channels (email, web form, in-app). Today a person reads each one,
+        decides the topic and urgency, tags it, drops it into the right queue, and deletes the spam and duplicates.
+        You want AI to do that sorting automatically and at volume — read every ticket, classify topic and priority,
+        apply tags, route to the right team, and auto-close the obvious junk — so your team only works real,
+        pre-sorted tickets. A misroute is annoying but cheap to fix. Importantly, the AI does <em>not</em> reply to
+        customers; your people still write the answers.
+      </p>
+      <p class="muted small">If any of this is wrong, tell me and I'll re-run the assessment — the level can shift.</p>
+    </div>
+  </section>
+
+  <!-- ============ WHY THIS LEVEL (factor scorecard) ============ -->
+  <section id="why" aria-labelledby="why-h">
+    <div class="sec-h"><span class="num">5</span><h2 id="why-h">Why this level — factor by factor</h2></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">
+        Each row is one lever. The "pushed toward" chip shows whether your answer argued for more automation,
+        more human involvement, or set a hard floor. Every lever links to the source it comes from.
+      </p>
+      <table class="score">
+        <thead>
+          <tr><th>Factor</th><th>Your answer</th><th>Pushed toward</th><th>Source</th></tr>
+        </thead>
+        <tbody>
+          <tr class="key-row">
+            <td><strong>Verifiability</strong><br><span class="muted small">Can you check it's right cheaply, no expert needed?</span></td>
+            <td>"Yes, but I have to read it." Routing is checkable, yet categories aren't a single machine-scored right/wrong (V2).</td>
+            <td><span class="push toHuman"><span class="chip"></span>Needs audit, not hands-off</span></td>
+            <td><a href="https://karpathy.bearblog.dev/verifiability/">karpathy-verifiability</a>, <a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">mindstudio-map</a></td>
+          </tr>
+          <tr>
+            <td><strong>Consumption</strong><br><span class="muted small">Does a human read the output before it matters?</span></td>
+            <td>Mostly auto-consumed — tickets flow into queues without a human reading each — but you read a daily audit log.</td>
+            <td><span class="push toAuto"><span class="chip"></span>Auto-flow, with a human audit</span></td>
+            <td><a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">mindstudio-map</a></td>
+          </tr>
+          <tr>
+            <td><strong>Reversibility</strong><br><span class="muted small">How hard to undo a mistake?</span></td>
+            <td>Easy — a misroute or wrong close is reopened/re-routed in seconds. The AI acts, then you can veto.</td>
+            <td><span class="push toAuto"><span class="chip"></span>Allows act-then-notify autonomy</span></td>
+            <td><a href="https://petrowiki.org/Levels_of_automation">sheridan-verplank</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">parasuraman-2000</a></td>
+          </tr>
+          <tr>
+            <td><strong>Stakes / risk</strong><br><span class="muted small">How bad if it slips through?</span></td>
+            <td>Low-to-moderate: usually a slow first reply, not financial or legal harm — provided urgent items escalate.</td>
+            <td><span class="push toAuto"><span class="chip"></span>Allows more autonomy</span></td>
+            <td><a href="https://www.anthropic.com/research/measuring-agent-autonomy">anthropic-autonomy</a>, <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">openai-agents-guide</a></td>
+          </tr>
+          <tr>
+            <td><strong>Volume / frequency</strong><br><span class="muted small">High-volume and repetitive, or one-off?</span></td>
+            <td>Many tickets a day, continuously — clearly worth automating.</td>
+            <td><span class="push toAuto"><span class="chip"></span>Justifies building automation</span></td>
+            <td><a href="https://blog.tobiaszwingmann.com/p/ai-augmentation-vs-ai-automation">zwingmann-aug</a></td>
+          </tr>
+          <tr>
+            <td><strong>Specifiability</strong><br><span class="muted small">Could you write the steps as a flowchart?</span></td>
+            <td>Mostly: read → classify topic &amp; priority → tag → route → close if spam/dupe. A repeatable recipe.</td>
+            <td><span class="push toAuto"><span class="chip"></span>Build as a fixed workflow</span></td>
+            <td><a href="https://www.anthropic.com/research/building-effective-agents">anthropic-agents</a></td>
+          </tr>
+          <tr>
+            <td><strong>Reachability — can AI even generate this?</strong><br><span class="muted small">Does it need a brand-new idea AI has not seen?</span></td>
+            <td>No — it classifies text that already exists (R1). Nothing out-of-distribution is required.</td>
+            <td><span class="push toAuto"><span class="chip"></span>Reachable — allows automation</span></td>
+            <td><a href="https://arxiv.org/abs/1911.01547">chollet-measure</a></td>
+          </tr>
+          <tr>
+            <td><strong>People-impact (regulatory floor)</strong><br><span class="muted small">Does it decide about a specific person?</span></td>
+            <td>No (as scoped) — it sorts content, it doesn't judge a person. Would change if it denied refunds or flagged users for bans.</td>
+            <td><span class="push neutral"><span class="chip"></span>No legal floor triggered (yet)</span></td>
+            <td><a href="https://gdpr-info.eu/art-22-gdpr/">gdpr-22</a>, <a href="https://artificialintelligenceact.eu/article/14/">eu-ai-act-14</a></td>
+          </tr>
+          <tr>
+            <td><strong>Supervisability</strong><br><span class="muted small">Can a human monitor and step in within time?</span></td>
+            <td>Yes — tickets are async and reviewable in bulk, so you have time to audit and intervene.</td>
+            <td><span class="push toAuto"><span class="chip"></span>On-the-loop is realistic (not the Level-3 trap)</span></td>
+            <td><a href="https://blog.ansi.org/ansi/sae-levels-driving-automation-j-3016-2021/">sae-j3016</a></td>
+          </tr>
+          <tr>
+            <td><strong>Motivation / ownership</strong><br><span class="muted small">Do you want to own this part?</span></td>
+            <td>No — triage is a chore you'd happily delegate.</td>
+            <td><span class="push toAuto"><span class="chip"></span>Safe to delegate</span></td>
+            <td><a href="https://arxiv.org/abs/1902.03245">lubars-tan</a></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="small" style="margin-bottom:0">
+        <strong>Net:</strong> high volume, reversible, supervisable, specifiable, no people-impact and reachable (R1) would
+        allow <em>full automation</em> — but because routing is only checkable after reading (V2) and a wrong auto-close can
+        bury a real issue, we hold one notch back at <strong>HUMAN-ON-THE-LOOP</strong>: let it run, but keep eyes on the log.
+        <a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">mindstudio-map</a>,
+        <a href="https://www.anthropic.com/research/measuring-agent-autonomy">anthropic-autonomy</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ STAGE BREAKDOWN ============ -->
+  <section aria-labelledby="stage-h">
+    <div class="sec-h"><span class="num">6</span><h2 id="stage-h">Stage breakdown — where the task can split</h2></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">
+        Most tasks are really four smaller steps, and they don't all need the same level of oversight. We classify the
+        whole task by its <em>highest-stakes</em> stage, but you can automate the easy stages more aggressively.
+        <a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">parasuraman-2000</a>
+      </p>
+      <div class="stages">
+        <div class="stage">
+          <div class="step">Stage A</div><div class="name">Gather info</div>
+          <span class="lvl full">FULL AUTOMATION</span>
+          <p class="small muted" style="margin:8px 0 0">Ingesting tickets from each channel is mechanical and machine-checkable.</p>
+        </div>
+        <div class="stage">
+          <div class="step">Stage B</div><div class="name">Analyze / classify</div>
+          <span class="lvl onloop">HUMAN-ON-THE-LOOP</span>
+          <p class="small muted" style="margin:8px 0 0">Topic, priority, tags — AI labels on its own; you audit a sample.</p>
+        </div>
+        <div class="stage">
+          <div class="step">Stage C</div><div class="name">Decide</div>
+          <span class="lvl onloop">HUMAN-ON-THE-LOOP</span>
+          <p class="small muted" style="margin:8px 0 0">Which queue? Spam/dupe? Low-confidence cases divert to a human queue.</p>
+        </div>
+        <div class="stage">
+          <div class="step">Stage D</div><div class="name">Act / execute</div>
+          <span class="lvl onloop">HUMAN-ON-THE-LOOP</span>
+          <p class="small muted" style="margin:8px 0 0">Move to the queue, auto-close junk — acts then notifies, all reversible.</p>
+        </div>
+      </div>
+      <p class="split-note">
+        <strong>Stage-splitting tip:</strong> to start more cautiously, keep <em>auto-close</em> at
+        <span class="lvl inloop" style="font-size:.66rem">HUMAN-IN-THE-LOOP</span> — the AI flags "spam/duplicate",
+        you confirm the close — while routing already runs on-the-loop (it's so easily reversed). And legal / safety /
+        security / VIP tickets should never auto-close: always escalate to a human.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ RECOMMENDED SETUP ============ -->
+  <section aria-labelledby="setup-h">
+    <div class="sec-h"><span class="num">7</span><h2 id="setup-h">Recommended setup — what to build</h2></div>
+    <div class="card">
+      <p style="margin-top:0">
+        <strong>Tooling level: a predefined workflow</strong> (a fixed classify-and-route pipeline), not a free-roaming agent.
+        Your steps are stable and writable as a flowchart, so a simple, repeatable workflow is the most reliable and the
+        easiest to trust. Save the full autonomous-agent approach for tasks whose steps change each time.
+        <a href="https://www.anthropic.com/research/building-effective-agents">anthropic-agents</a>
+      </p>
+      <p><strong>Build this first (the minimum viable version):</strong></p>
+      <ul class="check">
+        <li>One intake that collects all incoming tickets into a single stream.</li>
+        <li>One classifier prompt returning topic, priority, tags, suggested queue, a spam/duplicate flag, <em>and a confidence score</em>.</li>
+        <li>A routing rule: high-confidence → auto-route; low-confidence → a "needs-human" queue.</li>
+        <li>A daily audit digest dropped in front of you each morning — so for the first weeks <em>you</em> still confirm closes.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ GUARDRAILS & CHECKPOINTS ============ -->
+  <section aria-labelledby="guard-h">
+    <div class="sec-h"><span class="num">8</span><h2 id="guard-h">Guardrails &amp; checkpoints</h2></div>
+    <div class="card">
+      <ul class="check">
+        <li><strong>Confidence threshold:</strong> below a set confidence, the ticket diverts to a human queue instead of being guessed.</li>
+        <li><strong>Hard-escalation rules:</strong> legal, safety, security, payment-dispute, or VIP tickets are never auto-closed and route to a human immediately.</li>
+        <li><strong>Daily audit log:</strong> every auto-action is logged with one-click reopen / re-route; you skim it each morning.</li>
+        <li><strong>Sample audit:</strong> review a small random percentage weekly to measure accuracy even when nothing looks wrong.</li>
+        <li><strong>No auto-reply to customers:</strong> the AI sorts; it does not answer. A customer-facing reply would raise this to HUMAN-IN-THE-LOOP.</li>
+        <li><strong>Stop switch:</strong> one obvious way to pause the whole pipeline — you stay in command. <a href="https://artificialintelligenceact.eu/article/14/">eu-ai-act-14</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ GRADUATION LADDER ============ -->
+  <section aria-labelledby="grad-h">
+    <div class="sec-h"><span class="num">9</span><h2 id="grad-h">Start-small graduation plan</h2></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">
+        Autonomy is earned, not assumed. Start more cautious, then relax oversight as the AI proves itself reliable.
+        <a href="https://bytebridge.medium.com/from-human-in-the-loop-to-human-on-the-loop-evolving-ai-agent-autonomy-c0ae62c3bf91">hitl-hotl</a>
+      </p>
+      <div class="ladder">
+        <div class="rung">
+          <div class="step-n">1</div>
+          <div class="body">
+            <h4>Weeks 1–2 · Flag-only <span class="lvl inloop" style="font-size:.66rem">HUMAN-IN-THE-LOOP</span></h4>
+            <p class="muted small">AI suggests topic/priority/queue and a spam flag; a human confirms every routing and close. You're calibrating trust and tuning the prompt.</p>
+          </div>
+        </div>
+        <div class="rung">
+          <div class="step-n">2</div>
+          <div class="body">
+            <h4>Weeks 3–8 · Auto-route, audit daily <span class="lvl onloop" style="font-size:.66rem">HUMAN-ON-THE-LOOP</span></h4>
+            <p class="muted small">Once labels are reliably right, let it route automatically with a daily audit and reopen button; keep closes manual. This is your recommended steady state.</p>
+          </div>
+        </div>
+        <div class="rung">
+          <div class="step-n">3</div>
+          <div class="body">
+            <h4>Month 3+ · Auto-close the obvious junk <span class="lvl onloop" style="font-size:.66rem">HUMAN-ON-THE-LOOP</span></h4>
+            <p class="muted small">Add auto-close for high-confidence spam/duplicates; widen the audit interval as accuracy holds — but keep the escalation rules, the human queue, and the stop switch forever.</p>
+          </div>
+        </div>
+      </div>
+      <p class="small" style="margin-bottom:0">
+        Because a wrong close can bury a real ticket, we'd <em>not</em> push this all the way to FULL AUTOMATION.
+        On-the-loop, with escalation rules, is the right ceiling here.
+        <a href="https://www.anthropic.com/research/measuring-agent-autonomy">anthropic-autonomy</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ STARTER PROMPTS ============ -->
+  <section aria-labelledby="prompt-h">
+    <div class="sec-h"><span class="num">10</span><h2 id="prompt-h">Example starter prompts</h2></div>
+    <div class="card">
+      <div class="prompt-label">1 · Classify &amp; route a ticket (the workhorse)</div>
+      <pre class="prompt">You are a support-ticket triage assistant. Read the ticket below and return JSON only:
+{
+  "topic": one of [billing, bug, how-to, account, feature-request, abuse, other],
+  "priority": one of [urgent, normal, low],
+  "tags": [short keywords],
+  "suggested_queue": which team should handle it,
+  "spam_or_duplicate": true/false,
+  "confidence": 0.0-1.0,
+  "escalate": true/false   // true if legal, safety, security, payment dispute, or VIP
+}
+Rules: if confidence < 0.8, set suggested_queue to "needs-human".
+Never mark spam_or_duplicate when escalate is true. Use only what the ticket says.
+
+TICKET:
+[paste the ticket here]</pre>
+
+      <div class="prompt-label">2 · Daily audit digest (your supervision view)</div>
+      <pre class="prompt">Below is everything the triage workflow did automatically in the last 24 hours.
+Produce a short audit digest:
+1. Counts by topic, priority, and queue.
+2. Every ticket it AUTO-CLOSED, one line each, so I can scan for mistakes.
+3. Low-confidence (<0.8) tickets sent to "needs-human".
+4. Anything that looks like a possible misroute or a buried urgent issue.
+Keep it skimmable.
+
+ACTIONS LOG:
+[paste the day's triage actions here]</pre>
+
+      <div class="prompt-label">3 · Spot-check helper (measure accuracy)</div>
+      <pre class="prompt">Here are 20 randomly sampled tickets and the queue/priority the workflow assigned each.
+For each, say AGREE or DISAGREE with the routing and priority; if you disagree, give the
+correct one in a few words. End with an accuracy percentage. Be strict.
+
+SAMPLE:
+[paste sampled tickets + their assigned routing here]</pre>
+    </div>
+  </section>
+
+  <!-- ============ RISKS TO WATCH ============ -->
+  <section aria-labelledby="risk-h">
+    <div class="sec-h"><span class="num">11</span><h2 id="risk-h">Risks to watch — and when to pull back</h2></div>
+    <div class="risk-grid">
+      <div class="risk">
+        <h4>A buried urgent ticket</h4>
+        <p class="small muted">The costliest miss is an urgent/safety issue auto-closed or mis-prioritized. The escalation rules and the daily auto-close review are your net — test them monthly with a planted example. <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">openai-agents-guide</a></p>
+      </div>
+      <div class="risk">
+        <h4>Over-aggressive auto-close</h4>
+        <p class="small muted">Real tickets closed as "duplicate." Tighten the confidence threshold and keep closes manual longer; reopening is cheap only if you catch it in the audit. <a href="https://karpathy.bearblog.dev/verifiability/">karpathy-verifiability</a></p>
+      </div>
+      <div class="risk">
+        <h4>Quiet drift</h4>
+        <p class="small muted">As your product or customer mix changes, old categories underperform. Re-run a spot-check (Prompt 3) monthly and re-tune. <a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">parasuraman-2000</a></p>
+      </div>
+      <div class="risk">
+        <h4>Scope creep into people-decisions</h4>
+        <p class="small muted">If it starts auto-replying, approving refunds, or flagging users for bans, the people-impact floor kicks in — move that part to HUMAN-IN-THE-LOOP. <a href="https://gdpr-info.eu/art-22-gdpr/">gdpr-22</a></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ EVIDENCE CARDS ============ -->
+  <section aria-labelledby="ev-h">
+    <div class="sec-h"><span class="num">12</span><h2 id="ev-h">The evidence behind this advice</h2></div>
+    <p class="muted small">Open any card to see what the source says and follow the link to read it yourself.</p>
+
+    <details class="ev">
+      <summary><span class="key">karpathy-verifiability</span> Verifiability is the top lever for what to automate</summary>
+      <div class="ev-body">Automate work whose output you can <em>check</em> faster and cheaper than redoing it. Routing is checkable but must be read (V2), which is why we stop at supervise-don't-leave. <a href="https://karpathy.bearblog.dev/verifiability/">The Verifiability Thesis — Andrej Karpathy</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">mindstudio-map</span> The V1/V2/V3 + consumption map</summary>
+      <div class="ev-body">Turns verifiability into buckets (V1 instant/objective, V2 read-to-check, V3 taste-only) and adds the "who consumes the output" axis — both used in the scorecard. <a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">Karpathy Verifiability Framework — MindStudio</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">sheridan-verplank</span> Act-then-notify vs approve-before-act</summary>
+      <div class="ev-body">The classic 10 levels of automation distinguish acting first with a human veto window (the shape of on-the-loop) from requiring approval before each action — exactly the line between this bucket and the next. <a href="https://petrowiki.org/Levels_of_automation">Levels of Automation (Sheridan &amp; Verplank, 1978) — PetroWiki</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">parasuraman-2000</span> Automate by stage; rate by the riskiest one</summary>
+      <div class="ev-body">The four-stage model (gather / analyze / decide / act) and the rule to classify a task by its highest-stakes stage — the backbone of the stage breakdown. <a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">Types and Levels of Human Interaction with Automation — Parasuraman, Sheridan &amp; Wickens (2000)</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">sae-j3016</span> Avoid the unstable supervision middle</summary>
+      <div class="ev-body">The driving-automation levels warn about "Level 3," where a human must take over but can't in time. Async tickets make supervision genuinely feasible here. <a href="https://blog.ansi.org/ansi/sae-levels-driving-automation-j-3016-2021/">SAE Levels of Driving Automation (J3016) — ANSI</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">anthropic-agents</span> Start simple: prompt → workflow → agent</summary>
+      <div class="ev-body">Recommends the simplest thing that works and reserving full agents for genuinely open-ended tasks. Your stable steps fit a predefined workflow. <a href="https://www.anthropic.com/research/building-effective-agents">Building Effective Agents — Anthropic</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">anthropic-autonomy</span> Autonomy is earned per deployment</summary>
+      <div class="ev-body">Frames autonomy as an emergent, risk-weighted property of each deployment — supporting our "graduate carefully, keep a ceiling" stance. <a href="https://www.anthropic.com/research/measuring-agent-autonomy">Measuring AI Agent Autonomy in Practice — Anthropic</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">openai-agents-guide</span> Risk-based gating &amp; human triggers</summary>
+      <div class="ev-body">Lays out when to insert human checkpoints based on the cost of an action — informs the escalation rules and the keep-closes-manual stance. <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">A Practical Guide to Building Agents — OpenAI</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">zwingmann-aug</span> Augmentation vs automation; volume matters</summary>
+      <div class="ev-body">Distinguishes work to augment from work to automate and notes high volume justifies automating — the case for building this pipeline. <a href="https://blog.tobiaszwingmann.com/p/ai-augmentation-vs-ai-automation">AI Augmentation vs AI Automation — Tobias Zwingmann</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">chollet-measure</span> Reachability: AI interpolates, it struggles with true novelty</summary>
+      <div class="ev-body">Defines intelligence as skill-acquisition efficiency over <em>novel</em> tasks; AI excels inside its experienced distribution but struggles with genuine novelty. Classifying existing tickets is R1 — well within reach. The unreachable region (a new method, a paradigm shift, an original cross-field leap) would need a human to originate it. <a href="https://arxiv.org/abs/1911.01547">On the Measure of Intelligence — François Chollet (2019)</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">lubars-tan</span> What makes a task safe to delegate</summary>
+      <div class="ev-body">Delegability factors — motivation, difficulty, risk, trust — support reading "you'd happily hand this off" as a point toward automation. <a href="https://arxiv.org/abs/1902.03245">Towards a Framework of Task Delegability — Lubars &amp; Tan (NeurIPS 2019)</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">eu-ai-act-14</span> Keep oversight and a stop button</summary>
+      <div class="ev-body">Requires human oversight proportionate to risk, including the ability to stop or override — the basis for the mandatory stop switch and audit log. <a href="https://artificialintelligenceact.eu/article/14/">EU AI Act Article 14: Human Oversight</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">gdpr-22</span> People-decisions need a human</summary>
+      <div class="ev-body">Gives individuals a right to human intervention in consequential automated decisions. Not triggered by routing, but it's the floor if scope creeps toward decisions about people (bans, refund denials). <a href="https://gdpr-info.eu/art-22-gdpr/">GDPR Article 22: Automated individual decision-making</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">hitl-hotl</span> Graduate from in-the-loop to on-the-loop</summary>
+      <div class="ev-body">Describes the maturity path of starting with tight human approval and relaxing as trust grows — the exact shape of our flag-only → auto-route → auto-close ladder. <a href="https://bytebridge.medium.com/from-human-in-the-loop-to-human-on-the-loop-evolving-ai-agent-autonomy-c0ae62c3bf91">From Human-in-the-Loop to Human-on-the-Loop — ByteBridge</a></div>
+    </details>
+  </section>
+
+  <!-- ============ FOOTER ============ -->
+  <footer>
+    <p class="muted small">All sources are linked inside the evidence cards above — they are not repeated here.</p>
+    <p class="muted small" style="margin-top:16px">
+      This report starts your automation project — it is guidance, not a guarantee. Autonomy is earned, not assumed.
+      Re-run the assessment as you gather real results, or if the task's stakes or audience change.
+    </p>
+    <p class="muted small" style="margin-top:14px"><strong>Companion file:</strong> this report has a <code>.md</code> twin. Hand that file to Claude Code (or any AI builder) and say "build this, following the plan" — it is the project brief: the verdict level, what to build first, the starter prompts, and the guardrails to respect.</p>
+  </footer>
+
+</main>
+<!-- Click-to-copy for starter prompts. Self-contained; works from file:// via execCommand fallback. -->
+<script>
+(function(){
+  function copyText(t){
+    if(navigator.clipboard&&navigator.clipboard.writeText){return navigator.clipboard.writeText(t);}
+    return new Promise(function(res,rej){try{var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.top='-9999px';document.body.appendChild(ta);ta.focus();ta.select();var ok=document.execCommand('copy');document.body.removeChild(ta);ok?res():rej();}catch(e){rej(e);}});
+  }
+  document.querySelectorAll('pre.prompt').forEach(function(pre){
+    var btn=document.createElement('button');btn.type='button';btn.className='copy-btn';btn.textContent='Copy';btn.setAttribute('aria-label','Copy prompt');
+    pre.appendChild(btn);
+    function txt(){var c=pre.cloneNode(true);var b=c.querySelector('.copy-btn');if(b)b.remove();return c.textContent.replace(/\s+$/,'');}
+    btn.addEventListener('click',function(e){e.stopPropagation();copyText(txt()).then(function(){btn.textContent='Copied ✓';btn.classList.add('done');setTimeout(function(){btn.textContent='Copy';btn.classList.remove('done');},1500);}).catch(function(){btn.textContent='Failed';setTimeout(function(){btn.textContent='Copy';},1500);});});
+  });
+})();
+</script>
+</body>
+</html>

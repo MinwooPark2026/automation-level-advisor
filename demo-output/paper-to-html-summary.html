@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ko" data-author-note="set data-bucket on <body> to drive all theming">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automation Level Report — 논문 → 이해하기 쉬운 HTML 요약</title>
+<style>
+  /* ---------- Solarized Light design tokens ---------- */
+  :root{
+    --bg:#eee8d5; --card:#fdf6e3; --ink:#586e75; --muted:#93a1a1;
+    --line:#e3dcc4; --soft:#efe8d3; --chip:#e9e1c9; --link:#268bd2; --red:#dc322f;
+    --radius:14px; --shadow:0 1px 2px rgba(88,110,117,.10),0 10px 28px rgba(88,110,117,.12);
+    --c-full:#859900; --c-onloop:#2aa198; --c-inloop:#b58900; --c-interactive:#6c71c4;
+    --accent:#2aa198; --accent-soft:#dcebe6; --accent-ink:#1f6f6a;
+  }
+  body[data-bucket="full"]{ --accent:#859900; --accent-soft:#e9ecd2; --accent-ink:#5c6b00; }
+  body[data-bucket="onloop"]{ --accent:#2aa198; --accent-soft:#dcebe6; --accent-ink:#1f6f6a; }
+  body[data-bucket="inloop"]{ --accent:#b58900; --accent-soft:#f1e6c8; --accent-ink:#7d5e00; }
+  body[data-bucket="interactive"]{ --accent:#6c71c4; --accent-soft:#e6e4f2; --accent-ink:#4b4f9a; }
+
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Apple SD Gothic Neo","Malgun Gothic",Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:920px; margin:0 auto; padding:24px 20px 80px}
+  a{color:var(--link)} a:focus-visible,details:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+  h1,h2,h3{line-height:1.25; margin:0; color:var(--ink)}
+  section{margin-top:28px}
+  .sec-h{display:flex; align-items:center; gap:10px; margin-bottom:12px}
+  .sec-h h2{font-size:1.25rem}
+  .sec-h .num{
+    flex:0 0 auto; width:28px; height:28px; border-radius:8px; background:var(--chip);
+    color:var(--ink); border:1px solid var(--line); display:grid; place-items:center; font-weight:700; font-size:.85rem;
+  }
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px 20px}
+  .muted{color:var(--muted)} .small{font-size:.86rem}
+  .pill{display:inline-block; padding:2px 10px; border-radius:999px; font-size:.78rem; font-weight:600; border:1px solid var(--line); background:var(--soft); color:var(--muted)}
+
+  /* ---------- Hero / verdict ---------- */
+  .hero{
+    background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 46%, #002b36),color-mix(in srgb,var(--accent) 22%, #002b36));
+    color:#fdf6e3; border-radius:18px; padding:26px 24px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+  }
+  .hero::after{content:""; position:absolute; inset:-40% -10% auto auto; width:280px; height:280px;
+    background:radial-gradient(circle, rgba(253,246,227,.16), transparent 60%); pointer-events:none}
+  .hero .eyebrow{font-size:.8rem; letter-spacing:.08em; text-transform:uppercase; opacity:.92}
+  .hero h1{font-size:1.6rem; margin:6px 0 4px; color:#fdf6e3}
+  .hero .meta{opacity:.92; font-size:.92rem}
+  .verdict-badge{
+    display:inline-flex; align-items:center; gap:10px; margin-top:16px;
+    background:rgba(253,246,227,.18); border:1px solid rgba(253,246,227,.4);
+    padding:8px 14px; border-radius:999px; font-weight:700;
+  }
+  .verdict-badge .dot{width:12px; height:12px; border-radius:50%; background:#fdf6e3; box-shadow:0 0 0 4px rgba(253,246,227,.25)}
+  .verdict-sentence{margin-top:14px; font-size:1.02rem; max-width:62ch}
+
+  /* ---------- Loop-spectrum diagram ---------- */
+  .spectrum{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; align-items:stretch}
+  .node{
+    position:relative; text-align:center; padding:14px 10px 16px; border-radius:12px;
+    border:2px solid var(--line); background:var(--card); color:var(--muted); text-decoration:none; display:block;
+  }
+  .node .ic{display:block; margin:0 auto 8px}
+  .node .lbl{font-weight:700; font-size:.82rem; color:var(--ink); line-height:1.2}
+  .node .sub{display:block; font-size:.72rem; margin-top:4px}
+  .node[data-active="true"]{
+    border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); transform:translateY(-2px);
+    box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 28%, transparent);
+  }
+  .node[data-active="true"] .lbl{color:var(--accent-ink)}
+  .node[data-active="true"]::before{
+    content:"YOU ARE HERE"; position:absolute; top:-11px; left:50%; transform:translateX(-50%);
+    background:var(--accent); color:#fdf6e3; font-size:.6rem; font-weight:800; letter-spacing:.06em;
+    padding:2px 8px; border-radius:999px; white-space:nowrap;
+  }
+  .spectrum-rail{display:flex; align-items:center; justify-content:space-between; margin:6px 4px 20px; color:var(--muted); font-size:.74rem}
+  .arrowline{display:grid; grid-template-columns:repeat(4,1fr); margin-top:8px}
+  .arrowline span{text-align:center; color:var(--muted); font-size:.72rem}
+
+  /* ---------- Two-axis map (verifiability x reachability) ---------- */
+  .axis-map svg{width:100%; height:auto; display:block}
+  .axis-legend{display:flex; flex-wrap:wrap; gap:8px 16px; font-size:.82rem; margin-top:12px}
+  .axis-legend .it{display:inline-flex; align-items:center; gap:7px}
+  .axis-legend .mk{width:18px; height:18px; border-radius:50%; display:grid; place-items:center; color:#fdf6e3; font-size:.62rem; font-weight:800; flex:0 0 auto}
+
+  /* ---------- Callouts ---------- */
+  .callout{border-left:5px solid var(--accent); background:var(--accent-soft); border-radius:10px; padding:14px 16px}
+  .callout h3{font-size:1rem; margin-bottom:4px; color:var(--ink)}
+  .callout.plain{border-left-color:var(--accent)}
+
+  /* ---------- Factor scorecard ---------- */
+  table.score{width:100%; border-collapse:collapse; font-size:.92rem}
+  table.score th,table.score td{text-align:left; padding:10px 10px; border-bottom:1px solid var(--line); vertical-align:top}
+  table.score th{font-size:.74rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted)}
+  table.score tr:last-child td{border-bottom:0}
+  tr.key-row td{background:var(--accent-soft)}
+  .push{display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:.82rem; white-space:nowrap}
+  .push .chip{width:10px; height:10px; border-radius:50%}
+  .push.toHuman{color:#a85410} .push.toHuman .chip{background:#cb4b16}
+  .push.toAuto{color:#5c6b00} .push.toAuto .chip{background:var(--c-full)}
+  .push.neutral{color:var(--muted)} .push.neutral .chip{background:#93a1a1}
+  .push.floor{color:var(--red)} .push.floor .chip{background:var(--red)}
+
+  /* ---------- Stage breakdown ---------- */
+  .stages{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+  .stage{border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--card)}
+  .stage .step{font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em}
+  .stage .name{font-weight:700; margin:2px 0 8px}
+  .lvl{display:inline-block; font-size:.72rem; font-weight:700; padding:3px 9px; border-radius:999px; color:#fdf6e3}
+  .lvl.full{background:#6b7d00} .lvl.onloop{background:#1f8079}
+  .lvl.inloop{background:#946d00} .lvl.interactive{background:#595ea8}
+  .split-note{margin-top:10px; font-size:.86rem}
+
+  /* ---------- Checklist ---------- */
+  ul.check{list-style:none; padding:0; margin:0}
+  ul.check li{position:relative; padding:8px 8px 8px 34px; border-bottom:1px dashed var(--line)}
+  ul.check li:last-child{border-bottom:0}
+  ul.check li::before{content:"☐"; position:absolute; left:8px; top:7px; color:var(--accent); font-size:1.1rem}
+
+  /* ---------- Graduation ladder ---------- */
+  .ladder{display:flex; flex-direction:column; gap:0}
+  .rung{display:grid; grid-template-columns:38px 1fr; gap:14px; align-items:start; padding:12px 0; position:relative}
+  .rung:not(:last-child)::after{content:""; position:absolute; left:18px; top:34px; bottom:-12px; width:2px; background:var(--line)}
+  .rung .step-n{width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-weight:800;
+    background:var(--chip); color:var(--ink); border:1px solid var(--line); z-index:1}
+  .rung .body h4{margin:2px 0 3px; font-size:.98rem}
+
+  /* ---------- Starter prompts ---------- */
+  pre.prompt{background:#002b36; color:#eee8d5; border-radius:12px; padding:14px 16px; overflow:auto; font-size:.84rem;
+    line-height:1.55; white-space:pre-wrap; word-break:break-word; border:1px solid #073642}
+  .prompt-label{font-weight:700; font-size:.84rem; margin:14px 0 6px}
+
+  /* ---------- Risks ---------- */
+  .risk-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .risk{border:1px solid var(--line); border-left:4px solid var(--red); border-radius:10px; padding:12px; background:var(--card)}
+  .risk h4{font-size:.92rem; margin:0 0 4px}
+
+  /* ---------- Evidence cards ---------- */
+  details.ev{border:1px solid var(--line); border-radius:12px; background:var(--card); margin-bottom:10px; overflow:hidden}
+  details.ev > summary{cursor:pointer; list-style:none; padding:13px 16px; font-weight:600; display:flex; align-items:center; gap:10px; color:var(--ink)}
+  details.ev > summary::-webkit-details-marker{display:none}
+  details.ev > summary::before{content:"▸"; color:var(--accent); transition:transform .15s}
+  details.ev[open] > summary::before{transform:rotate(90deg)}
+  details.ev > summary .key{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.74rem; color:var(--ink);
+    background:var(--chip); padding:2px 7px; border-radius:6px}
+  details.ev .ev-body{padding:0 16px 14px; font-size:.9rem; color:var(--muted)}
+  details.ev .ev-body a{font-weight:600}
+
+  /* ---------- Footer ---------- */
+  footer{margin-top:42px; border-top:1px solid var(--line); padding-top:18px}
+  footer ol{margin:8px 0 0; padding-left:20px; font-size:.86rem}
+  footer li{margin-bottom:6px}
+  footer .src-title{color:var(--ink)} footer code{font-size:.78rem; color:var(--link)}
+
+  /* ---------- Responsive ---------- */
+  @media (max-width:680px){
+    .stages{grid-template-columns:1fr 1fr}
+    .risk-grid{grid-template-columns:1fr}
+    .hero h1{font-size:1.35rem}
+    .spectrum .node{padding:10px 4px}
+    .spectrum .lbl{font-size:.62rem}
+    .spectrum .sub{display:none}
+    .spectrum .ic{width:20px; height:20px}
+  }
+  @media print{
+    body{background:#fff} .card,.hero{box-shadow:none} details.ev{break-inside:avoid}
+    details.ev .ev-body{display:block !important}
+    details.ev > summary::before{display:none}
+    pre.prompt .copy-btn{display:none}
+  }
+
+  /* ---------- Click-to-copy prompts ---------- */
+  pre.prompt{position:relative; padding-top:34px}
+  pre.prompt .copy-btn{position:absolute; top:8px; right:8px; font-family:inherit; font-size:.72rem; font-weight:600; line-height:1;
+    cursor:pointer; color:#eee8d5; background:rgba(238,232,213,.12); border:1px solid rgba(238,232,213,.30); padding:4px 10px; border-radius:7px}
+  pre.prompt .copy-btn:hover{background:rgba(238,232,213,.22)}
+  pre.prompt .copy-btn.done{color:#002b36; background:#9bb300; border-color:#9bb300}
+</style>
+</head>
+
+<!-- data-bucket drives all theming. This task lands on HUMAN-IN-THE-LOOP -> "inloop". -->
+<body data-bucket="inloop">
+<main class="wrap">
+
+  <!-- ============ HEADER + VERDICT HERO ============ -->
+  <header class="hero">
+    <div class="eyebrow">AI 자동화 수준 어드바이저 · 리포트</div>
+    <h1>논문 → 이해하기 쉬운 HTML 요약</h1>
+    <div class="meta">날짜: 2026-06-06</div>
+
+    <div class="verdict-badge"><span class="dot" aria-hidden="true"></span>
+      판정: HUMAN-IN-THE-LOOP (Approve each step)
+    </div>
+    <p class="verdict-sentence">
+      AI는 논문을 읽고 군더더기 없이 재구조화한 HTML을 만들되, 인용할 부분은 <strong>원문 그대로 + 페이지 표시</strong>를 붙여
+      "검토 대기" 상태로 넘깁니다. 당신은 인용·근거로 쓸 그 문장만 <strong>몇 초 안에 대조하고 도장</strong>을 찍습니다.
+    </p>
+  </header>
+
+  <!-- ============ LOOP-SPECTRUM DIAGRAM ============ -->
+  <section aria-labelledby="spec-h">
+    <div class="sec-h"><span class="num">1</span><h2 id="spec-h">이 과제는 루프 스펙트럼의 어디에 있나</h2></div>
+    <div class="card">
+      <div class="spectrum-rail"><span>← 더 자동화</span><span>사람이 더 관여 →</span></div>
+      <div class="spectrum" role="list">
+        <!-- Node 1: FULL AUTOMATION -->
+        <a class="node" role="listitem" href="#why" data-active="false">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 15a1.65 1.65 0 0 0-1.51-1H2a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 3.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 8 4.6h.09A1.65 1.65 0 0 0 9 3.09V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="lbl">FULL AUTOMATION</span>
+          <span class="sub">Human-out-of-the-loop</span>
+        </a>
+        <!-- Node 2: HUMAN-ON-THE-LOOP -->
+        <a class="node" role="listitem" href="#why" data-active="false">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="lbl">HUMAN-ON-THE-LOOP</span>
+          <span class="sub">Supervise &amp; intervene</span>
+        </a>
+        <!-- Node 3: HUMAN-IN-THE-LOOP  (ACTIVE) -->
+        <a class="node" role="listitem" href="#why" data-active="true" aria-current="step">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span class="lbl">HUMAN-IN-THE-LOOP</span>
+          <span class="sub">Approve each step</span>
+        </a>
+        <!-- Node 4: INTERACTIVE / AUGMENTATION -->
+        <a class="node" role="listitem" href="#why" data-active="false">
+          <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/><path d="M9 21h6"/></svg>
+          <span class="lbl">INTERACTIVE / AUGMENTATION</span>
+          <span class="sub">Human leads, AI assists</span>
+        </a>
+      </div>
+      <div class="arrowline">
+        <span>무인 실행</span><span>돌리고 감시</span><span>먼저 승인</span><span>당신이 주도</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TWO-AXIS MAP (verifiability x reachability) ============ -->
+  <section aria-labelledby="map-h">
+    <div class="sec-h"><span class="num">2</span><h2 id="map-h">두 개의 축 — 검증 가능성 &times; 도달 가능성</h2></div>
+    <div class="card axis-map">
+      <p class="muted small" style="margin-top:0">
+        우리는 두 개의 <em>독립적인</em> 질문으로 판단합니다: <strong>검증 가능성</strong>(결과를 싸게 확인할 수 있나? &rarr; x축)과
+        <strong>도달 가능성</strong>(AI가 애초에 만들 수 있나? &rarr; y축). 오른쪽 위가 자동화 구역입니다.
+        아래에 이 과제의 <strong>네 단계</strong>를 찍었습니다 — 모두 높이(AI가 만들 수 있음) 자리에 있지만, 인용 목적이라
+        결정·실행 단계의 검증을 사람이 해야 해서 "완전 자동화"의 왼쪽 한 칸에 머뭅니다.
+      </p>
+      <svg viewBox="0 0 440 340" role="img" aria-label="검증 가능성(x축) × 도달 가능성(y축) 지도. 네 단계는 모두 상단(도달 가능)에 있고, 결정·실행 단계는 검증을 사람이 해야 해 중간 검증 위치에 모여 있다.">
+        <rect x="234" y="24" width="170" height="130" fill="#e9ecd2"/>
+        <rect x="64"  y="24" width="170" height="130" fill="#f1e6c8"/>
+        <rect x="234" y="154" width="170" height="130" fill="#e6e4f2"/>
+        <rect x="64"  y="154" width="170" height="130" fill="#ece1e6"/>
+        <text x="319" y="44" text-anchor="middle" font-size="11" fill="#5c6b00" font-weight="700">자동화</text>
+        <text x="149" y="44" text-anchor="middle" font-size="11" fill="#7d5e00">AI 초안, 사람 검토</text>
+        <text x="319" y="174" text-anchor="middle" font-size="11" fill="#4b4f9a">사람이 originate</text>
+        <text x="149" y="174" text-anchor="middle" font-size="11" fill="#93a1a1">깊이 사람 중심</text>
+        <line x1="234" y1="24" x2="234" y2="284" stroke="#ddd6c1" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="64" y1="154" x2="404" y2="154" stroke="#ddd6c1" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="64" y1="24" x2="64" y2="284" stroke="#93a1a1" stroke-width="1.5"/>
+        <line x1="64" y1="284" x2="404" y2="284" stroke="#93a1a1" stroke-width="1.5"/>
+        <text x="234" y="312" text-anchor="middle" font-size="12" fill="#657b83">검증 가능성 — 확인이 쉬울수록 &rarr;</text>
+        <text x="20" y="154" text-anchor="middle" font-size="12" fill="#657b83" transform="rotate(-90 20 154)">도달 가능성 — AI가 만들 수 있을수록 &uarr;</text>
+        <circle cx="218" cy="63" r="26" fill="none" stroke="#586e75" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <text x="150" y="104" font-size="10" fill="#586e75">overall — 사용 전 승인 지점</text>
+        <g font-size="10" fill="#fdf6e3" font-weight="800" text-anchor="middle">
+          <circle cx="372" cy="34" r="9" fill="#6b7d00"/><text x="372" y="37">1</text>
+          <circle cx="258" cy="56" r="9" fill="#1f8079"/><text x="258" y="59">2</text>
+          <circle cx="205" cy="68" r="9" fill="#946d00"/><text x="205" y="71">3</text>
+          <circle cx="231" cy="60" r="9" fill="#946d00"/><text x="231" y="63">4</text>
+        </g>
+      </svg>
+      <div class="axis-legend">
+        <span class="it"><span class="mk" style="background:#6b7d00">1</span>수집</span>
+        <span class="it"><span class="mk" style="background:#1f8079">2</span>분석 / 초안</span>
+        <span class="it"><span class="mk" style="background:#946d00">3</span>결정 (인용 적합?)</span>
+        <span class="it"><span class="mk" style="background:#946d00">4</span>실행 (인용·사용)</span>
+      </div>
+      <p class="small" style="margin-bottom:0">
+        각 단계를 두 축 위치로 찍고, 전체 과제는 가장 위험이 큰 단계로 분류합니다. 여기선 모든 단계가
+        도달 가능하지만, 인용 목적이라 결정·실행의 검증을 사람이 해야 해 완전 자동화에서 한 칸 물러섭니다 &mdash; <strong>HUMAN-IN-THE-LOOP</strong>.
+        <a href="https://arxiv.org/abs/1911.01547">chollet-measure</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ WHAT THIS MEANS (plain language) ============ -->
+  <section aria-labelledby="mean-h">
+    <div class="sec-h"><span class="num">3</span><h2 id="mean-h">쉬운 말로, 이게 무슨 뜻인가</h2></div>
+    <div class="callout plain">
+      <h3>요약은 AI가 다 만들어도 됩니다 — 단, 인용하기 직전엔 당신의 "예"가 필요합니다.</h3>
+      <p>
+        "in the loop"는 AI가 초안을 만들고, <em>사람이 승인해야 비로소 효력이 생기는</em> 방식입니다.
+        여기서 효력이 생기는 행위는 "이 문장을 내 연구·발표에 인용한다"는 것. 그 한 순간만 당신이 도장을 찍으면 됩니다.
+        완전 자동화보다 한 칸 조심스러운 이유는 — 당신이 요약본만 믿고 인용하는데, "군더더기 제거"가 조건절·한정어를 같이
+        지워 주장을 과대화해도 원문을 안 보면 못 알아채기 때문입니다. 그래서 이 리포트는 그 확인을 <em>몇 초</em>로 줄이는
+        설계(버베이텀 인용 + 페이지 태그 + 삭제 원장)를 함께 제안합니다.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ TASK AS UNDERSTOOD ============ -->
+  <section aria-labelledby="task-h">
+    <div class="sec-h"><span class="num">4</span><h2 id="task-h">제가 이해한 과제</h2></div>
+    <div class="card">
+      <p>
+        당신은 읽을 논문을 직접 고릅니다. AI가 그 논문을 읽고 — 산문 덩어리를 한눈에 들어오는 구조화된 형태로 재배치하고,
+        같은 말 반복·쓸데없는 문장 같은 군더더기를 덜어내고, PDF보다 스캔하기 좋게 HTML의 풍부한 표현(표·강조·위계)을
+        활용해 요약을 만듭니다. 받는 사람은 비전문가가 아니라 <strong>본인(전문가)</strong>이고, 용도는
+        <em>내 연구·글·발표에 인용하거나 근거로 쓰는 것</em>입니다. 그리고 보통 원문을 다시 펴지 않고
+        <strong>요약본만 믿고</strong> 가져다 씁니다. 빈도는 <strong>하루 한 편</strong>입니다.
+      </p>
+      <p class="muted small">이 정리가 어디든 틀렸으면 말씀해 주세요 — 분류를 다시 돌립니다.</p>
+    </div>
+  </section>
+
+  <!-- ============ WHY THIS LEVEL (factor scorecard) ============ -->
+  <section id="why" aria-labelledby="why-h">
+    <div class="sec-h"><span class="num">5</span><h2 id="why-h">왜 이 단계인가 — 요인별로</h2></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">
+        각 행은 하나의 레버입니다. "민 방향" 칩은 당신의 답이 더 자동화 쪽인지, 더 사람 쪽인지, 혹은 단단한 바닥을 세웠는지
+        보여줍니다. 모든 레버는 출처로 연결됩니다.
+      </p>
+      <table class="score">
+        <thead>
+          <tr><th>요인</th><th>당신의 답</th><th>민 방향</th><th>출처</th></tr>
+        </thead>
+        <tbody>
+          <tr class="key-row">
+            <td><strong>검증 가능성</strong><br><span class="muted small">전문가 없이, 싸게 맞는지 확인 가능한가?</span></td>
+            <td>"가능하지만 읽어야 함"(V2). 게다가 인용 목적인데 요약만 믿어, "군더더기 제거"가 조건절·한정어를 지워 주장을 과대화해도 못 잡음 — 이 함정이 이 단계를 결정.</td>
+            <td><span class="push toHuman"><span class="chip"></span>사용 전 검토 필요</span></td>
+            <td><a href="https://karpathy.bearblog.dev/verifiability/">karpathy-verifiability</a>, <a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">mindstudio-map</a></td>
+          </tr>
+          <tr>
+            <td><strong>소비 형태</strong><br><span class="muted small">사람이 읽고 이해해야 하나?</span></td>
+            <td>이해하려고 본인이 직접 읽음(human-consume) — 검토 단계가 본질적으로 내장.</td>
+            <td><span class="push toHuman"><span class="chip"></span>필수 읽기 단계</span></td>
+            <td><a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">mindstudio-map</a></td>
+          </tr>
+          <tr>
+            <td><strong>되돌리기 / 오류 비용</strong><br><span class="muted small">틀리면 얼마나 나쁘고 되돌리기 어렵나?</span></td>
+            <td>요약을 믿고 인용한 뒤엔 이미 내 글·발표에 들어간 상태 — 되돌리기 어렵고 학술적 대가가 큼.</td>
+            <td><span class="push toHuman"><span class="chip"></span>사용 전 승인 게이트</span></td>
+            <td><a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">parasuraman-2000</a>, <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">openai-agents-guide</a></td>
+          </tr>
+          <tr>
+            <td><strong>도달 가능성 — AI가 만들 수 있나?</strong><br><span class="muted small">분포 밖의 새 아이디어가 필요한가?</span></td>
+            <td>아니오 — 이미 논문 안에 있는 내용을 재배치·압축(R1). 분포 밖에서 새로 만들 게 없어 AI가 잘하는 영역.</td>
+            <td><span class="push toAuto"><span class="chip"></span>도달 가능 — 자동화 허용</span></td>
+            <td><a href="https://arxiv.org/abs/1911.01547">chollet-measure</a></td>
+          </tr>
+          <tr>
+            <td><strong>빈도</strong><br><span class="muted small">반복적인가, 일회성인가?</span></td>
+            <td>하루 한 편, 매일 반복 — 재사용 워크플로에 투자할 가치 충분.</td>
+            <td><span class="push toAuto"><span class="chip"></span>자동화 투자 정당화</span></td>
+            <td><a href="https://blog.tobiaszwingmann.com/p/ai-augmentation-vs-ai-automation">zwingmann-aug</a></td>
+          </tr>
+          <tr>
+            <td><strong>명세 가능성</strong><br><span class="muted small">단계를 플로우차트로 쓸 수 있나?</span></td>
+            <td>대체로 가능: 추출 → 재구조화 → 군더더기 제거 → HTML. 단 "무엇이 군더더기인가"는 약간의 재량.</td>
+            <td><span class="push toAuto"><span class="chip"></span>고정 워크플로로 구축</span></td>
+            <td><a href="https://www.anthropic.com/research/building-effective-agents">anthropic-agents</a></td>
+          </tr>
+          <tr>
+            <td><strong>창의성 / 취향 / 목소리</strong><br><span class="muted small">독창성·당신의 목소리가 성패를 가르나?</span></td>
+            <td>아니오 — 충실하고 읽기 쉬운 재표현이 목표지 예술성이 아님.</td>
+            <td><span class="push neutral"><span class="chip"></span>augmentation 강제 안 함</span></td>
+            <td><a href="https://blog.tobiaszwingmann.com/p/ai-augmentation-vs-ai-automation">zwingmann-aug</a>, <a href="https://journals.aom.org/doi/10.5465/amr.2018.0072">augmentation-paradox</a></td>
+          </tr>
+          <tr>
+            <td><strong>사람-영향 (규제 바닥)</strong><br><span class="muted small">특정 개인에 대한 결정인가?</span></td>
+            <td>아니오 — 논문을 요약할 뿐, 개인에 대해 판단·결정하지 않음.</td>
+            <td><span class="push neutral"><span class="chip"></span>법적 바닥 미발동</span></td>
+            <td><a href="https://gdpr-info.eu/art-22-gdpr/">gdpr-22</a>, <a href="https://artificialintelligenceact.eu/article/14/">eu-ai-act-14</a></td>
+          </tr>
+          <tr>
+            <td><strong>감독 가능성</strong><br><span class="muted small">사람이 제때 보고 개입할 수 있나?</span></td>
+            <td>예 — 하루 한 편이라 검토·개입할 시간 여유가 넉넉(Level-3 함정 없음).</td>
+            <td><span class="push toAuto"><span class="chip"></span>감독 현실적</span></td>
+            <td><a href="https://blog.ansi.org/ansi/sae-levels-driving-automation-j-3016-2021/">sae-j3016</a></td>
+          </tr>
+          <tr>
+            <td><strong>동기 / 소유</strong><br><span class="muted small">이 부분을 손에 쥐고 싶은가?</span></td>
+            <td>아니오 — 기꺼이 위임할 잡무. 사람이 남는 이유는 오직 정확성.</td>
+            <td><span class="push toAuto"><span class="chip"></span>위임해도 안전</span></td>
+            <td><a href="https://arxiv.org/abs/1902.03245">lubars-tan</a></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="small" style="margin-bottom:0">
+        <strong>정리:</strong> 도달 가능(R1)·반복·감독 가능·명세 가능·사람영향 없음 — 여기까진 더 자동화 쪽입니다. 그런데
+        결과가 <em>사람이 읽는</em> 것이고 <em>인용 목적인데 요약만 믿는</em> 탓에, 인용 직전 검토가 필수가 되어
+        <strong>HUMAN-IN-THE-LOOP</strong>에 안착합니다 — 생성은 AI가, 인용 도장은 당신이.
+        <a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">mindstudio-map</a>,
+        <a href="https://www.anthropic.com/research/measuring-agent-autonomy">anthropic-autonomy</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ STAGE BREAKDOWN ============ -->
+  <section aria-labelledby="stage-h">
+    <div class="sec-h"><span class="num">6</span><h2 id="stage-h">단계 분해 — 어디서 갈리나</h2></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">
+        대부분의 과제는 실은 네 개의 작은 단계이고, 모두 같은 감독 수준이 필요한 건 아닙니다. 전체는 <em>가장 위험이 큰</em>
+        단계로 분류하되, 쉬운 단계는 공격적으로 자동화하세요.
+        <a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">parasuraman-2000</a>
+      </p>
+      <div class="stages">
+        <div class="stage">
+          <div class="step">단계 A</div><div class="name">수집</div>
+          <span class="lvl full">FULL AUTOMATION</span>
+          <p class="small muted" style="margin:8px 0 0">PDF 텍스트·구조·캡션 추출은 기계적이고 객관적으로 확인 가능.</p>
+        </div>
+        <div class="stage">
+          <div class="step">단계 B</div><div class="name">분석 / 초안</div>
+          <span class="lvl onloop">HUMAN-ON-THE-LOOP</span>
+          <p class="small muted" style="margin:8px 0 0">재구조화·군더더기 제거·HTML 생성 — AI가 알아서 초안, 당신은 훑어봄.</p>
+        </div>
+        <div class="stage">
+          <div class="step">단계 C</div><div class="name">결정</div>
+          <span class="lvl inloop">HUMAN-IN-THE-LOOP</span>
+          <p class="small muted" style="margin:8px 0 0">"이 문장을 내 근거로 인용해도 되나?" — 인용할 항목만 원문 대조.</p>
+        </div>
+        <div class="stage">
+          <div class="step">단계 D</div><div class="name">실행 (인용)</div>
+          <span class="lvl inloop">HUMAN-IN-THE-LOOP</span>
+          <p class="small muted" style="margin:8px 0 0">내 글·발표에 실제로 인용·사용 — 되돌리기 어려운 행위라 사람이 승인 후.</p>
+        </div>
+      </div>
+      <p class="split-note">
+        <strong>단계 분리 팁:</strong> 수집(A)·초안(B)은 AI가 끝까지 돌려도 됩니다. 사람이 남는 건 (C)/(D), 즉
+        "인용한다"는 그 한 순간뿐 — 그리고 아래 "몇 초 검증" 설계가 그 도장 찍기를
+        <span class="lvl inloop" style="font-size:.66rem">몇 초</span>로 줄입니다.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ RECOMMENDED SETUP ============ -->
+  <section aria-labelledby="setup-h">
+    <div class="sec-h"><span class="num">7</span><h2 id="setup-h">추천 세팅 — 무엇을 만들까</h2></div>
+    <div class="card">
+      <p style="margin-top:0">
+        <strong>도구 수준: 미리 정의된 워크플로(predefined workflow)</strong> — 매번 스스로 경로를 정하는 자율 에이전트가 아니라
+        한 번 만들어 재사용하는 고정 레시피. 단계가 안정적이고 플로우차트로 쓸 수 있어 가장 믿을 만하고 신뢰하기 쉽습니다.
+        매일 쓰니 재사용 프롬프트 + 고정 HTML 템플릿 하나로 시작하면 충분합니다.
+        <a href="https://www.anthropic.com/research/building-effective-agents">anthropic-agents</a>
+      </p>
+      <p><strong>먼저 만들 것(가장 작은 쓸모 있는 버전):</strong></p>
+      <ul class="check">
+        <li>논문 PDF 한 편을 떨궈 넣을 한 곳(폴더 또는 입력란).</li>
+        <li>아래 "몇 초 검증" 설계가 들어간, PDF→구조화 HTML 저장 프롬프트(스타터 프롬프트 1번).</li>
+        <li>고정 HTML 템플릿(핵심·방법·결과·한계 섹션 + 출처 태그 자리)으로 일관된 형태 유지.</li>
+        <li>처음 며칠은 손으로 돌려 보고, 신뢰가 쌓이면 PDF 투입~HTML 생성을 자동 연결.</li>
+      </ul>
+      <p style="margin-bottom:0"><strong>"확인을 몇 초로 줄이는" 핵심 설계 (요청하신 부분):</strong></p>
+      <ul class="check">
+        <li><strong>버베이텀/패러프레이즈 분리</strong> — 인용 가능 항목은 원문 문장 그대로 복사(따옴표+페이지), 풀어쓰기는 "인용 금지" 표시 → 인용은 늘 왜곡 불가능한 원문에서만.</li>
+        <li><strong>출처 위치 태그</strong> — 모든 핵심 주장에 §섹션 / p.쪽 → 필요하면 원클릭으로 그 지점.</li>
+        <li><strong>삭제 원장(trim ledger)</strong> — "지운 것 + 이유" 목록, 한정어·숫자·예외를 지웠으면 ⚠ → 이 목록만 몇 초 훑으면 과잉일반화가 잡힘.</li>
+        <li><strong>불확실 플래그</strong> — AI가 애매했던/원문이 모호한 곳만 표시 → 주의를 위험 지점에만.</li>
+        <li><strong>한정어 보존 규칙</strong> — 조건절·범위·hedge·숫자·예외는 절대 삭제 금지, 진짜 중복/필러만.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ GUARDRAILS & CHECKPOINTS ============ -->
+  <section aria-labelledby="guard-h">
+    <div class="sec-h"><span class="num">8</span><h2 id="guard-h">가드레일 &amp; 체크포인트</h2></div>
+    <div class="card">
+      <ul class="check">
+        <li><strong>한정어 보존 규칙:</strong> 군더더기 제거 시 조건절·범위·hedge·숫자·예외는 절대 삭제 금지. 진짜 중복/필러만.</li>
+        <li><strong>인용은 버베이텀에서만:</strong> 인용은 원문 그대로 복사된 + 페이지 태그된 항목에서만. 패러프레이즈 직접 인용 금지.</li>
+        <li><strong>삭제 원장 강제:</strong> 매 요약마다 "지운 것 + 이유"를 출력하고, 한정어/숫자/예외를 지웠으면 ⚠ 표시.</li>
+        <li><strong>불확실 honesty:</strong> 확신 못 하는 곳은 추측하지 말고 "원문 모호/불확실"로 표시.</li>
+        <li><strong>근거 없는 생성 금지:</strong> 원문에 없는 내용은 만들지 말 것 — 없으면 "원문에 명시 없음". <a href="https://artificialintelligenceact.eu/article/14/">eu-ai-act-14</a></li>
+        <li><strong>중단 조건:</strong> 삭제 원장에서 <em>의미 있는 한정어를 지운 사례</em>가 두 번 연속 나오면, 멈추고 trim 강도를 낮춰 프롬프트를 다시 조이세요.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ GRADUATION LADDER ============ -->
+  <section aria-labelledby="grad-h">
+    <div class="sec-h"><span class="num">9</span><h2 id="grad-h">시작은 작게 — 졸업 계획</h2></div>
+    <div class="card">
+      <p class="muted small" style="margin-top:0">
+        자율성은 가정이 아니라 입증으로 얻습니다. 처음엔 더 조심하고, AI가 실전에서 신뢰를 증명하는 만큼 감독을 푸세요.
+        <a href="https://bytebridge.medium.com/from-human-in-the-loop-to-human-on-the-loop-evolving-ai-agent-autonomy-c0ae62c3bf91">hitl-hotl</a>
+      </p>
+      <div class="ladder">
+        <div class="rung">
+          <div class="step-n">1</div>
+          <div class="body">
+            <h4>보정 (시작) <span class="lvl inloop" style="font-size:.66rem">HUMAN-IN-THE-LOOP</span></h4>
+            <p class="muted small">이미 잘 아는 논문 몇 편으로 돌려 HTML을 내 지식과 대조. 목표: AI가 얼마나 자주 한정어를 과하게 지우는지 파악.</p>
+          </div>
+        </div>
+        <div class="rung">
+          <div class="step-n">2</div>
+          <div class="body">
+            <h4>오류율 측정 <span class="lvl inloop" style="font-size:.66rem">HUMAN-IN-THE-LOOP</span></h4>
+            <p class="muted small">며칠간 HTML ↔ PDF 전체 대조로 한정어 누락/왜곡 빈도 기록. 패턴이 보이면 보존 규칙 강화.</p>
+          </div>
+        </div>
+        <div class="rung">
+          <div class="step-n">3</div>
+          <div class="body">
+            <h4>몇 초 검증으로 전환 <span class="lvl inloop" style="font-size:.66rem">HUMAN-IN-THE-LOOP (가볍게)</span></h4>
+            <p class="muted small">버베이텀+페이지 태그를 신뢰하게 되면 "삭제 원장 훑기 + 버베이텀에서만 인용"의 몇 초 확인으로. 오리엔테이션 읽기는 hands-off로 둬도 됨.</p>
+          </div>
+        </div>
+      </div>
+      <p class="small" style="margin-bottom:0">
+        <strong>영구 게이트:</strong> "원문 확인 없이 인용"은 졸업하지 않습니다 — 대신 그 확인을 <em>몇 초</em>로 만드는 게 이 계획의 전부.
+        <a href="https://www.anthropic.com/research/measuring-agent-autonomy">anthropic-autonomy</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ STARTER PROMPTS ============ -->
+  <section aria-labelledby="prompt-h">
+    <div class="sec-h"><span class="num">10</span><h2 id="prompt-h">예시 스타터 프롬프트</h2></div>
+    <div class="card">
+      <div class="prompt-label">1 · 메인: PDF → 구조화 HTML 요약 (몇 초 검증 설계 내장)</div>
+      <pre class="prompt">너는 내 논문 요약 도우미다. 아래(또는 첨부된) 논문 한 편을 읽고, 한눈에 들어오는 구조화된 HTML 요약을 만들어라.
+나는 전문가이고, 이 요약을 내 연구에 인용·근거로 쓴다.
+
+[형식]
+- 산문 덩어리 금지. 섹션 위계, 표, 강조, 불릿을 활용해 스캔하기 좋게.
+- 구성: 한 줄 핵심 / 문제·동기 / 방법 / 핵심 결과(수치 포함) / 한계·전제 / 내 분야에의 함의.
+
+[정확성 규칙 — 반드시 지켜라]
+1. 군더더기(같은 말 반복, 빈 수식어)만 제거하라. 조건절·범위 한정("일부", "특정 조건에서")·
+   hedge·숫자·예외·반례는 절대 지우지 마라.
+2. 각 핵심 주장 끝에 출처 위치를 [§섹션, p.쪽]로 달아라.
+3. "인용 가능" 항목은 원문 문장을 그대로 복사하고 따옴표로 감싸라(패러프레이즈 금지).
+   이해를 돕기 위한 풀어쓰기는 (풀어쓰기, 인용 금지)라고 명시하라.
+4. 마지막에 "삭제 원장"을 붙여라: 무엇을 왜 지웠는지. 한정어·숫자·예외를 지웠다면 ⚠로 표시.
+5. 확신 못 하거나 원문이 모호한 곳은 추측하지 말고 ⚠불확실로 표시하라.
+6. 원문에 없는 내용은 만들지 마라. 없으면 "원문에 명시 없음".
+
+논문:
+[여기에 붙여넣기 / 첨부]</pre>
+
+      <div class="prompt-label">2 · 자가 점검 (인용 전에 돌리는 안전장치)</div>
+      <pre class="prompt">방금 만든 HTML 요약을 원문과 다시 대조하라. 다음만 목록으로 뽑아라:
+- 원문의 조건절/한정어/예외 중 요약에서 빠지거나 약해진 것
+- 원문보다 주장이 세지거나 범위가 넓어진 문장
+- 요약에 있으나 원문에서 근거를 못 찾은 문장
+문제가 없으면 "충실함"이라고만 답하라.</pre>
+
+      <div class="prompt-label">3 · 인용 추출 (이걸 인용하고 싶다 할 때)</div>
+      <pre class="prompt">요약의 이 부분을 인용하려 한다: "[붙여넣기]"
+원문에서 이를 뒷받침하는 문장을 그대로(verbatim) 찾아, 따옴표 + [§섹션, p.쪽]과 함께 돌려줘라.
+만약 요약이 원문을 정확히 반영하지 않으면, 어떻게 다른지 지적하라.</pre>
+    </div>
+  </section>
+
+  <!-- ============ RISKS TO WATCH ============ -->
+  <section aria-labelledby="risk-h">
+    <div class="sec-h"><span class="num">11</span><h2 id="risk-h">주의할 위험 — 언제 물러설까</h2></div>
+    <div class="risk-grid">
+      <div class="risk">
+        <h4>한정어 과잉 삭제 (가장 큰 위험)</h4>
+        <p class="small muted">"군더더기 제거"가 조건절·범위를 같이 날려 주장을 과대화함. 삭제 원장 + 보존 규칙이 방어선. 의미 있는 한정어 삭제가 반복되면 trim 강도를 낮추세요. <a href="https://karpathy.bearblog.dev/verifiability/">karpathy-verifiability</a></p>
+      </div>
+      <div class="risk">
+        <h4>한계 섹션 통째 누락</h4>
+        <p class="small muted">limitations/단서가 "덜 중요해 보인다"며 빠짐. "한계·전제"를 고정 섹션으로 강제하세요. <a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">parasuraman-2000</a></p>
+      </div>
+      <div class="risk">
+        <h4>깔끔한 서사 날조</h4>
+        <p class="small muted">원문에 없던 매끈한 흐름/구조를 지어냄. 근거 없는 생성 금지 + 출처 태그로 확인. <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">openai-agents-guide</a></p>
+      </div>
+      <div class="risk">
+        <h4>실수로 패러프레이즈 인용</h4>
+        <p class="small muted">버베이텀/패러프레이즈 시각 구분을 분명히 유지. 자가 점검(2번)이 두 번 연속 실제 누락을 잡으면, 잠시 "전체 대조"로 복귀. <a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">mindstudio-map</a></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ EVIDENCE CARDS ============ -->
+  <section aria-labelledby="ev-h">
+    <div class="sec-h"><span class="num">12</span><h2 id="ev-h">이 조언의 근거</h2></div>
+    <p class="muted small">카드를 열면 출처가 무엇을 말하는지 보고, 링크로 직접 읽어볼 수 있습니다.</p>
+
+    <details class="ev">
+      <summary><span class="key">karpathy-verifiability</span> 검증 가능성이 자동화의 최상위 레버</summary>
+      <div class="ev-body">결과를 다시 하는 것보다 싸고 빠르게 <em>확인</em>할 수 있는 일을 자동화하라고 주장. 우리 요약은 확인 가능하지만 읽어야 하고(V2), 게다가 요약만 믿고 인용해 함정이 큼 — 그래서 사용 전 검토를 둠. <a href="https://karpathy.bearblog.dev/verifiability/">The Verifiability Thesis — Andrej Karpathy</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">mindstudio-map</span> V1/V2/V3 + 소비 형태 지도</summary>
+      <div class="ev-body">검증 가능성을 버킷(V1 즉시·객관, V2 읽어야 확인, V3 취향)으로 나누고 "누가 결과를 소비하나" 축을 더함 — 스코어카드에 직접 사용. <a href="https://www.mindstudio.ai/blog/karpathy-verifiability-framework-decide-what-to-automate-workflow">Karpathy Verifiability Framework — MindStudio</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">anthropic-agents</span> 단순하게 시작: 프롬프트 → 워크플로 → 에이전트</summary>
+      <div class="ev-body">가장 단순한 것부터 쓰고 진짜 개방형 과제에만 풀 에이전트를 아끼라고 권함. 안정적 단계는 미리 정의된 워크플로에 적합. <a href="https://www.anthropic.com/research/building-effective-agents">Building Effective Agents — Anthropic</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">anthropic-autonomy</span> 자율성은 배포마다 얻는 것</summary>
+      <div class="ev-body">자율성을 배포별 위험 가중 속성으로 봄 — "조심스레 졸업하되 천장을 둔다"는 우리 입장을 뒷받침. <a href="https://www.anthropic.com/research/measuring-agent-autonomy">Measuring AI Agent Autonomy in Practice — Anthropic</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">openai-agents-guide</span> 위험 기반 게이팅 &amp; 사람 트리거</summary>
+      <div class="ev-body">행위의 비용에 따라 사람 체크포인트를 어디 둘지 제시 — 인용 직전 승인 게이트의 근거. <a href="https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/">A Practical Guide to Building Agents — OpenAI</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">parasuraman-2000</span> 단계별 자동화; 가장 위험한 단계로 평가</summary>
+      <div class="ev-body">네 단계 모델(수집/분석/결정/실행)과 "가장 위험이 큰 단계로 전체를 분류"하는 규칙 — 단계 분해의 뼈대. <a href="https://pubmed.ncbi.nlm.nih.gov/11760769/">Types and Levels of Human Interaction with Automation — Parasuraman, Sheridan &amp; Wickens (2000)</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">sae-j3016</span> 불안정한 감독 중간지대를 피하라</summary>
+      <div class="ev-body">운전 자동화 레벨은 "Level 3"(사람이 인계받아야 하나 제때 못 하는 곳)을 경고. 하루 한 편이라 감독이 현실적. <a href="https://blog.ansi.org/ansi/sae-levels-driving-automation-j-3016-2021/">SAE Levels of Driving Automation (J3016) — ANSI</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">zwingmann-aug</span> augmentation vs automation; 빈도가 중요</summary>
+      <div class="ev-body">증강할 일과 자동화할 일을 구분하고, 높은 빈도가 자동화 투자를 정당화한다고 봄 — 매일 반복이 핵심. <a href="https://blog.tobiaszwingmann.com/p/ai-augmentation-vs-ai-automation">AI Augmentation vs AI Automation — Tobias Zwingmann</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">augmentation-paradox</span> 자동화–증강의 긴장</summary>
+      <div class="ev-body">창의·판단 중심 일을 완전 자동화로 밀면 역효과가 나는 이유 — 이 비창작 과제에선 확인 후 통과한 경계. <a href="https://journals.aom.org/doi/10.5465/amr.2018.0072">The Automation–Augmentation Paradox — Raisch &amp; Krakowski</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">chollet-measure</span> 도달 가능성: AI는 보간엔 강하나 진짜 새로움엔 약함</summary>
+      <div class="ev-body">지능을 <em>새로운</em> 과제에 대한 기술 습득 효율로 정의하고, AI가 경험 분포 안에선 뛰어나나 진짜 새로움으로의 일반화엔 약함을 보임. 이게 "도달 가능성" 축(결과를 <em>확인</em>할 수 있느냐와 별개). 논문 요약은 이미 있는 것을 재배치(R1)하므로 충분히 도달 가능. 분포 <em>밖</em>의 출력(새 목소리·패러다임 전환·전에 없던 방법, 학제간 융합은 그 한 예)만 사람이 originate해야 함. <a href="https://arxiv.org/abs/1911.01547">On the Measure of Intelligence — François Chollet (2019)</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">lubars-tan</span> 무엇이 위임해도 안전한 일인가</summary>
+      <div class="ev-body">위임 가능성 요인 — 동기·난이도·위험·신뢰 — 은 "기꺼이 넘길 일"을 자동화 쪽 신호로 읽는 근거. <a href="https://arxiv.org/abs/1902.03245">Towards a Framework of Task Delegability — Lubars &amp; Tan (NeurIPS 2019)</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">eu-ai-act-14</span> 감독과 정지 버튼을 유지하라</summary>
+      <div class="ev-body">위험에 비례한 사람 감독과 중단·재정의 능력을 요구 — 근거 없는 생성 금지/중단 조건의 기반. <a href="https://artificialintelligenceact.eu/article/14/">EU AI Act Article 14: Human Oversight</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">gdpr-22</span> 사람에 대한 결정엔 사람이 필요</summary>
+      <div class="ev-body">개인에 대한 중대한 자동 결정에 사람 개입권을 부여. 여기선 미발동이지만, 범위가 사람 판단으로 번지면 적용되는 바닥. <a href="https://gdpr-info.eu/art-22-gdpr/">GDPR Article 22: Automated individual decision-making</a></div>
+    </details>
+
+    <details class="ev">
+      <summary><span class="key">hitl-hotl</span> in-the-loop에서 on-the-loop로 졸업</summary>
+      <div class="ev-body">엄격한 사람 승인으로 시작해 신뢰가 쌓이며 푸는 성숙 경로 — 우리 3단 사다리의 모양 그대로. <a href="https://bytebridge.medium.com/from-human-in-the-loop-to-human-on-the-loop-evolving-ai-agent-autonomy-c0ae62c3bf91">From Human-in-the-Loop to Human-on-the-Loop — ByteBridge</a></div>
+    </details>
+  </section>
+
+  <!-- ============ FOOTER ============ -->
+  <footer>
+    <p class="muted small">모든 출처는 위 근거 카드 안에 링크돼 있어 여기서 반복하지 않습니다.</p>
+    <p class="muted small" style="margin-top:16px">
+      이 리포트는 당신의 자동화 프로젝트를 시작하는 안내이지 보증이 아닙니다. 자율성은 가정이 아니라 입증으로 얻습니다.
+      실전 결과가 쌓이거나 과제의 위험·용도가 바뀌면 평가를 다시 돌리세요.
+    </p>
+    <p class="muted small" style="margin-top:14px"><strong>동반 파일:</strong> 이 리포트엔 <code>.md</code> 쌍둥이가 있습니다. 그 파일을 Claude Code(또는 다른 AI 빌더)에게 주고 "이 계획대로 만들어줘"라고 하세요 — 판정 수준, 먼저 만들 것, 스타터 프롬프트, 지킬 가드레일이 담긴 프로젝트 브리프입니다.</p>
+  </footer>
+
+</main>
+<!-- Click-to-copy for starter prompts. Self-contained; works from file:// via execCommand fallback. -->
+<script>
+(function(){
+  function copyText(t){
+    if(navigator.clipboard&&navigator.clipboard.writeText){return navigator.clipboard.writeText(t);}
+    return new Promise(function(res,rej){try{var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.top='-9999px';document.body.appendChild(ta);ta.focus();ta.select();var ok=document.execCommand('copy');document.body.removeChild(ta);ok?res():rej();}catch(e){rej(e);}});
+  }
+  document.querySelectorAll('pre.prompt').forEach(function(pre){
+    var btn=document.createElement('button');btn.type='button';btn.className='copy-btn';btn.textContent='복사';btn.setAttribute('aria-label','프롬프트 복사');
+    pre.appendChild(btn);
+    function txt(){var c=pre.cloneNode(true);var b=c.querySelector('.copy-btn');if(b)b.remove();return c.textContent.replace(/\s+$/,'');}
+    btn.addEventListener('click',function(e){e.stopPropagation();copyText(txt()).then(function(){btn.textContent='복사됨 ✓';btn.classList.add('done');setTimeout(function(){btn.textContent='복사';btn.classList.remove('done');},1500);}).catch(function(){btn.textContent='실패';setTimeout(function(){btn.textContent='복사';},1500);});});
+  });
+})();
+</script>
+</body>
+</html>
