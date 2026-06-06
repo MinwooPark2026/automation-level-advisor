@@ -48,7 +48,7 @@ Skill 본체는 `automation-level-advisor/` 폴더에 들어 있습니다.
 외삽(extrapolation)이 필요해서 — 아무리 프롬프트를 다듬거나 추론을 더해도 닿지
 못합니다. 그런 답은 사람이 처음 만들어 내고 AI가 보조해야 합니다. 진정으로
 새로운 창작적 목소리, 패러다임 전환, 완전히 새로운 방법론, 독창적인 학제 간
-융합 등이 그 예(하나의 예일 뿐입니다)입니다. 검증 가능성과 도달 가능성은 서로
+융합 등이 그 예입니다. 검증 가능성과 도달 가능성은 서로
 독립적인 두 질문이며, 둘 중 어느 하나만으로도 작업을 사람 주도 쪽으로 밀어낼
 수 있습니다.
 
@@ -218,7 +218,7 @@ learned, but some answers lie *outside* its training data - they need
 extrapolation, not recombination - so no amount of prompting or extra reasoning
 reaches them; a human has to originate them, with AI assisting. That can be a
 genuinely new creative voice, a paradigm shift, a brand-new method, or an
-original cross-disciplinary synthesis (just one example). These are two
+original cross-disciplinary synthesis. These are two
 independent questions: either one can push a task toward the human-led end.
 
 ---
